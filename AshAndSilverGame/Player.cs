@@ -12,23 +12,37 @@ public enum FacingDirection
 
 public class Player
 {
-  private const float DefaultMoveSpeed = 80f;
-
+  private const float DefaultTilesPerSecond = 5f;
+  private const float DefaultBonusSpeed = 0f;
   public int Id { get; }
   public float X { get; set; }
   public float Y { get; set; }
-  public float Speed { get; set; }
+  public float BaseSpeed { get; set; }
+  public float BonusSpeed { get; private set; }
+  public float CurrentSpeed => BaseSpeed + BonusSpeed;
   public EngineColor Color { get; set; }
   public FacingDirection Direction { get; set; } = FacingDirection.Down;
   public bool IsMoving { get; private set; }
 
-  public Player(int id, float x, float y, EngineColor color, float speed = DefaultMoveSpeed)
+  public Player(int id, float x, float y, EngineColor color, 
+  float baseSpeed = DefaultTilesPerSecond * AshAndSilver.DefaultTileSize)
   {
     Id = id;
     X = x;
     Y = y;
-    Speed = speed;
+    BaseSpeed = baseSpeed;
+    BonusSpeed = DefaultBonusSpeed;
     Color = color;
+  }
+
+  public void AddSpeedBonus(float amount)
+  {
+    BonusSpeed += amount;
+  }
+
+  public void RemoveSpeedBonus(float amount)
+  {
+    BonusSpeed = MathF.Max(DefaultBonusSpeed, BonusSpeed - amount);
   }
 
   public void Update(float deltaTime, IActionInput actions)
@@ -65,8 +79,8 @@ public class Player
     float normalizedX = moveX / length;
     float normalizedY = moveY / length;
 
-    X += normalizedX * Speed * deltaTime;
-    Y += normalizedY * Speed * deltaTime;
+    X += normalizedX * CurrentSpeed * deltaTime;
+    Y += normalizedY * CurrentSpeed * deltaTime;
   }
   private void UpdateFacingDirection(float moveX, float moveY)
   {

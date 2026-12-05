@@ -13,6 +13,7 @@ public class AshAndSilver : GameEngine
   private const int LocalPlayerId = 1;
   private const float RenderScale = 3f;
   private const float PlayerSize = 12f;
+  public const float DefaultTileSize = 16f;
   private const string MapPath = "maps/test_house.json";
   private const string TilesetPath = "Assets/Maps/village_tiles.png";
   private const int TilesetColumns = 8;
