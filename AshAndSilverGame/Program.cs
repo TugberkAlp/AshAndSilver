@@ -1,4 +1,4 @@
 using AshAndSilverGame;
 
-var game = new AshAndSilver();
+var game = new AshAndSilverGame.AshAndSilver();
 game.Run();

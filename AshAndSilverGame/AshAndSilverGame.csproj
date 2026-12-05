@@ -3,6 +3,12 @@
   <ItemGroup>
     <ProjectReference Include="..\RelixEngine\RelixEngine.csproj" />
   </ItemGroup>
+  
+  <ItemGroup>
+    <Content Include="maps\**\*;Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -10,5 +16,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  
 
 </Project>

@@ -1,32 +1,34 @@
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
+using RelixEngine;
 using RelixEngine.World;
 
 namespace AshAndSilver.World
 {
   public sealed class WorldMapRenderer
   {
-    private readonly Texture2D _tilesetTexture;
+    private readonly string _tilesetTexturePath;
     private readonly int _tilesetColumns;
 
-    public WorldMapRenderer(Texture2D tilesetTexture, int tilesetColumns)
+    public WorldMapRenderer(string tilesetTexturePath, int tilesetColumns)
     {
-      _tilesetTexture = tilesetTexture;
+      _tilesetTexturePath = tilesetTexturePath;
       _tilesetColumns = tilesetColumns > 0 ? tilesetColumns : 1;
     }
 
-    public void Draw(SpriteBatch spriteBatch, WorldMap map, float renderScale = 1f, Vector2? cameraOffset = null)
+    public void Draw(
+      IGameWindow window,
+      WorldMap map,
+      float renderScale = 1f,
+      int cameraX = 0,
+      int cameraY = 0)
     {
-      if (map == null || _tilesetTexture == null || spriteBatch == null)
+      if (window == null || map == null || string.IsNullOrWhiteSpace(_tilesetTexturePath))
       {
         return;
       }
 
-      Vector2 offset = cameraOffset ?? Vector2.Zero;
       int tileSize = map.TileSize;
       int scaledTileSize = (int)(tileSize * renderScale);
 
-      // Haritadaki katmanları sırayla (örneğin önce Ground, sonra Wall) çiziyoruz
       foreach (TileLayerData layer in map.Layers)
       {
         for (int row = 0; row < layer.Height; row++)
@@ -34,34 +36,30 @@ namespace AshAndSilver.World
           for (int col = 0; col < layer.Width; col++)
           {
             int tileId = layer.GetTileId(col, row);
-
-            // -1 boş kare anlamına gelir, çizmeye gerek yok
             if (tileId < 0)
             {
               continue;
             }
 
-            // 1. Kaynak dikdörtgen: tileset görselindeki 16x16 parçayı bul
             int srcCol = tileId % _tilesetColumns;
             int srcRow = tileId / _tilesetColumns;
 
-            var sourceRect = new Rectangle(
-                srcCol * tileSize,
-                srcRow * tileSize,
-                tileSize,
-                tileSize);
+            int srcX = srcCol * tileSize;
+            int srcY = srcRow * tileSize;
 
-            // 2. Hedef dikdörtgen: dünya koordinatını ölçekleyip ekrandaki yerine oturt
-            int destX = (int)(col * tileSize * renderScale - offset.X);
-            int destY = (int)(row * tileSize * renderScale - offset.Y);
+            int dstX = (int)(col * tileSize * renderScale) - cameraX;
+            int dstY = (int)(row * tileSize * renderScale) - cameraY;
 
-            var destinationRect = new Rectangle(
-                destX,
-                destY,
-                scaledTileSize,
-                scaledTileSize);
-
-            spriteBatch.Draw(_tilesetTexture, destinationRect, sourceRect, Color.White);
+            window.QueueSprite(
+              _tilesetTexturePath,
+              srcX,
+              srcY,
+              tileSize,
+              tileSize,
+              dstX,
+              dstY,
+              scaledTileSize,
+              scaledTileSize);
           }
         }
       }

@@ -55,10 +55,34 @@ public class MonoGameWindow : IGameWindow
     _renderQueue.EnqueueRectangle(x, y, width, height, color);
   }
 
+  public void QueueSprite(
+    string texturePath,
+    int srcX,
+    int srcY,
+    int srcWidth,
+    int srcHeight,
+    int dstX,
+    int dstY,
+    int dstWidth,
+    int dstHeight)
+  {
+    _renderQueue.EnqueueSprite(
+      texturePath,
+      srcX,
+      srcY,
+      srcWidth,
+      srcHeight,
+      dstX,
+      dstY,
+      dstWidth,
+      dstHeight);
+  }
+
   private sealed class InternalMonoGameHost : Game
   {
     private readonly GraphicsDeviceManager _graphics;
     private readonly MonoGameWindow _owner;
+    private readonly Dictionary<string, Texture2D> _textureCache = new();
     private SpriteBatch? _spriteBatch;
     private Texture2D? _pixelTexture;
 
@@ -80,6 +104,63 @@ public class MonoGameWindow : IGameWindow
       base.LoadContent();
     }
 
+    private string? ResolveTexturePath(string path)
+    {
+      if (string.IsNullOrWhiteSpace(path))
+      {
+        return null;
+      }
+
+      if (Path.IsPathRooted(path) && File.Exists(path))
+      {
+        return path;
+      }
+
+      string baseCandidate = Path.Combine(AppContext.BaseDirectory, path);
+      if (File.Exists(baseCandidate))
+      {
+        return baseCandidate;
+      }
+
+      string normalized = path.Replace("../", string.Empty).Replace("..\\", string.Empty);
+      string normalizedCandidate = Path.Combine(AppContext.BaseDirectory, normalized);
+      if (File.Exists(normalizedCandidate))
+      {
+        return normalizedCandidate;
+      }
+
+      if (File.Exists(path))
+      {
+        return path;
+      }
+
+      return null;
+    }
+
+    private Texture2D? GetOrLoadTexture(string path)
+    {
+      if (string.IsNullOrWhiteSpace(path))
+      {
+        return null;
+      }
+
+      if (_textureCache.TryGetValue(path, out var cached))
+      {
+        return cached;
+      }
+
+      string? fullPath = ResolveTexturePath(path);
+      if (fullPath == null)
+      {
+        return null;
+      }
+
+      using var stream = File.OpenRead(fullPath);
+      var texture = Texture2D.FromStream(GraphicsDevice, stream);
+      _textureCache[path] = texture;
+      return texture;
+    }
+
     public void StartHost()
     {
       Thread thread = new Thread(() =>
@@ -97,7 +178,7 @@ public class MonoGameWindow : IGameWindow
 
       if (_spriteBatch != null && _pixelTexture != null)
       {
-        _owner._renderQueue.DrawAll(_spriteBatch, _pixelTexture);
+        _owner._renderQueue.DrawAll(_spriteBatch, _pixelTexture, GetOrLoadTexture);
       }
 
       base.Draw(gameTime);

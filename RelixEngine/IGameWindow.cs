@@ -8,6 +8,16 @@ public interface IGameWindow
   void Close();
   void Tick();
   void QueueRectangle(int x, int y, int width, int height, EngineColor color);
+  void QueueSprite(
+    string texturePath,
+    int srcX,
+    int srcY,
+    int srcWidth,
+    int srcHeight,
+    int dstX,
+    int dstY,
+    int dstWidth,
+    int dstHeight);
   IGameInput Input { get; }
   IActionInput Actions { get; }
 }

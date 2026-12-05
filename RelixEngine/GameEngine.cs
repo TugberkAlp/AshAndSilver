@@ -5,7 +5,6 @@ namespace RelixEngine;
 
 public abstract class GameEngine
 {
-  private const double TargetFramesPerSecond = 60.0;
   private const double MillisecondsPerSecond = 1000.0;
   private const double SecondsPerMillisecond = 0.001;
   private const float MaxDeltaTimeSeconds = 0.05f;
@@ -25,7 +24,6 @@ public abstract class GameEngine
 
     Stopwatch stopwatch = Stopwatch.StartNew();
     double previousElapsedMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
-    double targetFrameDurationMilliseconds = MillisecondsPerSecond / TargetFramesPerSecond;
 
     while (_engineIsRunning)
     {
@@ -41,17 +39,10 @@ public abstract class GameEngine
 
       float deltaTime = (float)(rawDeltaMilliseconds * SecondsPerMillisecond);
       deltaTime = Math.Min(deltaTime, MaxDeltaTimeSeconds);
+
       Update(deltaTime);
       Render();
-      double frameEndMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
-      double totalFrameDurationMilliseconds = frameEndMilliseconds - currentElapsedMilliseconds;
-
-      double remainingMilliseconds = targetFrameDurationMilliseconds - totalFrameDurationMilliseconds;
-
-      if (remainingMilliseconds >= 1.0)
-      {
-        Thread.Sleep((int)remainingMilliseconds);
-      }
+      Thread.Sleep(15);
     }
     _gameWindow?.Close();
   }

@@ -6,12 +6,18 @@ namespace RelixEngine.World
   {
     public WorldMap Load(string mapId, string jsonPath)
     {
-      if (string.IsNullOrWhiteSpace(jsonPath) || !File.Exists(jsonPath))
+      if (string.IsNullOrWhiteSpace(jsonPath))
       {
         throw new FileNotFoundException("Harita JSON dosyası bulunamadı.", jsonPath);
       }
 
-      string jsonText = File.ReadAllText(jsonPath);
+      string? resolvedPath = ResolveFilePath(jsonPath);
+      if (resolvedPath == null || !File.Exists(resolvedPath))
+      {
+        throw new FileNotFoundException("Harita JSON dosyası bulunamadı.", jsonPath);
+      }
+
+      string jsonText = File.ReadAllText(resolvedPath);
       using JsonDocument doc = JsonDocument.Parse(jsonText);
       JsonElement root = doc.RootElement;
 
@@ -145,6 +151,27 @@ namespace RelixEngine.World
           tileSize,
           layers,
           colliders);
+    }
+
+    private static string? ResolveFilePath(string path)
+    {
+      if (Path.IsPathRooted(path))
+      {
+        return File.Exists(path) ? path : null;
+      }
+
+      if (File.Exists(path))
+      {
+        return path;
+      }
+
+      string baseDirPath = Path.Combine(AppContext.BaseDirectory, path);
+      if (File.Exists(baseDirPath))
+      {
+        return baseDirPath;
+      }
+
+      return null;
     }
   }
 }
