@@ -5,9 +5,8 @@ namespace AshAndSilverGame;
 public class AshAndSilver : GameEngine
 {
   private readonly IGameWindow _window;
-  private float _x = 200f;
-  private float _y = 180f;
-  private const float Speed = 200f;
+  private readonly List<Player> _players = new();
+  private const int LocalPlayerId = 1;
 
   public AshAndSilver() : this(new MonoGameWindow())
   {
@@ -16,6 +15,8 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
+    _players.Add(new Player(LocalPlayerId, 100, 100, EngineColor.Black));
+    _players.Add(new Player(2, 200, 200, EngineColor.White));
   }
 
   protected override void Initialize()
@@ -27,27 +28,21 @@ public class AshAndSilver : GameEngine
   protected override void Update(float deltaTime)
   {
     base.Update(deltaTime);
-    if (_window.Actions.IsActionDown(GameAction.MoveLeft))
+    foreach (var player in _players)
     {
-      _x -= Speed * deltaTime;
-    }
-    if (_window.Actions.IsActionDown(GameAction.MoveRight))
-    {
-      _x += Speed * deltaTime;
-    }
-    if (_window.Actions.IsActionDown(GameAction.MoveUp))
-    {
-      _y -= Speed * deltaTime;
-    }
-    if (_window.Actions.IsActionDown(GameAction.MoveDown))
-    {
-      _y += Speed * deltaTime;
+      if(player.Id == LocalPlayerId)
+      {
+        player.Update(deltaTime, _window.Actions);
+      }
     }
   }
 
   protected override void Render()
   {
     base.Render();
-    _window.QueueRectangle((int)_x, (int)_y, 64, 64, EngineColor.White);
+    foreach (var player in _players)
+    {
+      _window.QueueRectangle((int)player.X, (int)player.Y, 64, 64, player.Color);
+    }
   }
 }
