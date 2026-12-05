@@ -1,4 +1,6 @@
+using AshAndSilver.World;
 using RelixEngine;
+using RelixEngine.World;
 
 namespace AshAndSilverGame;
 
@@ -7,6 +9,11 @@ public class AshAndSilver : GameEngine
   private readonly IGameWindow _window;
   private readonly List<Player> _players = new();
   private const int LocalPlayerId = 1;
+  private WorldMap? _currentMap;
+  private WorldMapRenderer? _mapRenderer;
+  private CollisionChecker? _collisionChecker;
+
+  private TiledJsonMapLoader _mapLoader = new TiledJsonMapLoader();
 
   public AshAndSilver() : this(new MonoGameWindow())
   {
@@ -22,7 +29,7 @@ public class AshAndSilver : GameEngine
   protected override void Initialize()
   {
     _window.BackgroundColor = EngineColor.CornflowerBlue;
-    base.Initialize();
+    _currentMap = _mapLoader.Load("map1", "maps/test_house.json");
   }
 
   protected override void Update(float deltaTime)
@@ -30,7 +37,7 @@ public class AshAndSilver : GameEngine
     base.Update(deltaTime);
     foreach (var player in _players)
     {
-      if(player.Id == LocalPlayerId)
+      if (player.Id == LocalPlayerId)
       {
         player.Update(deltaTime, _window.Actions);
       }
