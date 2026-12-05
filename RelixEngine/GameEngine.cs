@@ -5,12 +5,14 @@ namespace RelixEngine;
 
 public abstract class GameEngine
 {
+  private const double TargetFramesPerSecond = 60.0;
   private const double MillisecondsPerSecond = 1000.0;
   private const double SecondsPerMillisecond = 0.001;
   private const float MaxDeltaTimeSeconds = 0.05f;
 
   private bool _engineIsRunning;
   private readonly IGameWindow? _gameWindow;
+
   public GameEngine(IGameWindow? gameWindow = null)
   {
     _gameWindow = gameWindow;
@@ -22,51 +24,62 @@ public abstract class GameEngine
     _gameWindow?.Open();
     Initialize();
 
+    double targetFrameMs = MillisecondsPerSecond / TargetFramesPerSecond;
     Stopwatch stopwatch = Stopwatch.StartNew();
-    double previousElapsedMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
+    double previousFrameStartMs = stopwatch.Elapsed.TotalMilliseconds;
 
     while (_engineIsRunning)
     {
+      double frameStartMs = stopwatch.Elapsed.TotalMilliseconds;
+      double rawDeltaMs = frameStartMs - previousFrameStartMs;
+      previousFrameStartMs = frameStartMs;
+
       _gameWindow?.Tick();
       if (_gameWindow != null && !_gameWindow.IsOpen)
       {
         _engineIsRunning = false;
         break;
       }
-      double currentElapsedMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
-      double rawDeltaMilliseconds = currentElapsedMilliseconds - previousElapsedMilliseconds;
-      previousElapsedMilliseconds = currentElapsedMilliseconds;
 
-      float deltaTime = (float)(rawDeltaMilliseconds * SecondsPerMillisecond);
+      float deltaTime = (float)(rawDeltaMs * SecondsPerMillisecond);
       deltaTime = Math.Min(deltaTime, MaxDeltaTimeSeconds);
 
       Update(deltaTime);
       Render();
       _gameWindow?.Present();
 
-      Thread.Sleep(16);
+      double elapsedInFrameMs = stopwatch.Elapsed.TotalMilliseconds - frameStartMs;
+      double remainingMs = targetFrameMs - elapsedInFrameMs;
+
+      if (remainingMs > 1.0)
+      {
+        Thread.Sleep((int)(remainingMs - 0.5));
+      }
+
+      // Kalan küsurlu milisaniyeleri spin ile tamamlayarak 60 FPS ritmini koru
+      while (stopwatch.Elapsed.TotalMilliseconds - frameStartMs < targetFrameMs)
+      {
+        Thread.Yield();
+      }
     }
+
     _gameWindow?.Close();
   }
 
   protected virtual void Initialize()
   {
-    // Oyun açıldığında bir kez çalışacak başlangıç mantığı buraya yazılır.
   }
 
   protected virtual void Update(float deltaTime)
   {
-    // Oyun her frame çalıştığında çalışacak mantık buraya yazılır.
   }
 
   protected virtual void Render()
   {
-    // Oyun her frame çalıştığında ekrana çizim yapılır.
   }
 
   public void Stop()
   {
     _engineIsRunning = false;
   }
-
 }

@@ -5,10 +5,12 @@ namespace RelixEngine;
 
 public class MonoGameWindow : IGameWindow
 {
+  private const double TargetFps = 60.0;
+
   public int Width { get; }
   public int Height { get; }
   public string Title { get; }
-  public EngineColor BackgroundColor { get; set; } = EngineColor.MediumPurple;
+  public EngineColor BackgroundColor { get; set; } = EngineColor.Black;
   public bool IsOpen => _isOpen;
 
   private bool _isOpen;
@@ -16,6 +18,7 @@ public class MonoGameWindow : IGameWindow
   private readonly RenderQueue _renderQueue = new();
   private readonly MonoGameInput _input = new();
   private readonly ActionInputMapper _actions;
+
   public IGameInput Input => _input;
   public IActionInput Actions => _actions;
 
@@ -31,7 +34,7 @@ public class MonoGameWindow : IGameWindow
   public void Open()
   {
     _isOpen = true;
-    _host = new InternalMonoGameHost(this);
+    _host = new InternalMonoGameHost(this, TargetFps);
     _host.StartHost();
   }
 
@@ -47,7 +50,18 @@ public class MonoGameWindow : IGameWindow
     {
       return;
     }
+
     _input.Update();
+  }
+
+  public void Present()
+  {
+    if (!_isOpen || _host == null)
+    {
+      return;
+    }
+
+    _renderQueue.Present();
   }
 
   public void QueueRectangle(int x, int y, int width, int height, EngineColor color)
@@ -78,15 +92,6 @@ public class MonoGameWindow : IGameWindow
       dstHeight);
   }
 
-  public void Present()
-  {
-    if (!_isOpen || _host == null)
-    {
-      return;
-    }
-    _renderQueue.Present();
-  }
-
   private sealed class InternalMonoGameHost : Game
   {
     private readonly GraphicsDeviceManager _graphics;
@@ -95,13 +100,19 @@ public class MonoGameWindow : IGameWindow
     private SpriteBatch? _spriteBatch;
     private Texture2D? _pixelTexture;
 
-    public InternalMonoGameHost(MonoGameWindow owner)
+    public InternalMonoGameHost(MonoGameWindow owner, double targetFps)
     {
       _owner = owner;
       _graphics = new GraphicsDeviceManager(this);
       Window.Title = _owner.Title;
       _graphics.PreferredBackBufferWidth = _owner.Width;
       _graphics.PreferredBackBufferHeight = _owner.Height;
+
+      // 60 FPS sabit zaman adımı ve VSync senkronu
+      IsFixedTimeStep = true;
+      TargetElapsedTime = TimeSpan.FromSeconds(1.0 / targetFps);
+      _graphics.SynchronizeWithVerticalRetrace = true;
+
       Exiting += (_, _) => _owner.Close();
     }
 
@@ -172,10 +183,7 @@ public class MonoGameWindow : IGameWindow
 
     public void StartHost()
     {
-      Thread thread = new Thread(() =>
-      {
-        Run();
-      });
+      Thread thread = new Thread(Run);
       thread.IsBackground = true;
       thread.Start();
     }
