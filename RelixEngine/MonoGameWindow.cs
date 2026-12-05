@@ -78,6 +78,15 @@ public class MonoGameWindow : IGameWindow
       dstHeight);
   }
 
+  public void Present()
+  {
+    if (!_isOpen || _host == null)
+    {
+      return;
+    }
+    _renderQueue.Present();
+  }
+
   private sealed class InternalMonoGameHost : Game
   {
     private readonly GraphicsDeviceManager _graphics;

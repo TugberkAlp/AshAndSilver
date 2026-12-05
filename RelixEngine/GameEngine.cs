@@ -42,6 +42,8 @@ public abstract class GameEngine
 
       Update(deltaTime);
       Render();
+      _gameWindow?.Present();
+
       Thread.Sleep(15);
     }
     _gameWindow?.Close();

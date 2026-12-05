@@ -28,8 +28,8 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
-    _players.Add(new Player(LocalPlayerId, 32, 32, EngineColor.Black, 80f));
-    _players.Add(new Player(2, 64, 32, EngineColor.White, 80f));
+    _players.Add(new Player(LocalPlayerId, 32, 32, EngineColor.Black));
+    _players.Add(new Player(2, 64, 32, EngineColor.White));
   }
 
   protected override void Initialize()

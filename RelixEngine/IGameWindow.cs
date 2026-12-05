@@ -7,6 +7,7 @@ public interface IGameWindow
   void Open();
   void Close();
   void Tick();
+  void Present();
   void QueueRectangle(int x, int y, int width, int height, EngineColor color);
   void QueueSprite(
     string texturePath,

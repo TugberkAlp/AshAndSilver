@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -6,8 +5,11 @@ namespace RelixEngine;
 
 internal sealed class RenderQueue
 {
-  private readonly ConcurrentQueue<RectangleCommand> _rectangleQueue = new();
-  private readonly ConcurrentQueue<SpriteCommand> _spriteQueue = new();
+  private readonly object _syncLock = new();
+  private List<RectangleCommand> _pendingRectangles = new();
+  private List<SpriteCommand> _pendingSprites = new();
+  private List<RectangleCommand> _activeRectangles = new();
+  private List<SpriteCommand> _activeSprites = new();
 
   private readonly struct RectangleCommand
   {
@@ -64,7 +66,10 @@ internal sealed class RenderQueue
 
   public void EnqueueRectangle(int x, int y, int width, int height, EngineColor color)
   {
-    _rectangleQueue.Enqueue(new RectangleCommand(x, y, width, height, color));
+    lock (_syncLock)
+    {
+      _pendingRectangles.Add(new RectangleCommand(x, y, width, height, color));
+    }
   }
 
   public void EnqueueSprite(
@@ -78,16 +83,31 @@ internal sealed class RenderQueue
     int dstWidth,
     int dstHeight)
   {
-    _spriteQueue.Enqueue(new SpriteCommand(
-      texturePath,
-      srcX,
-      srcY,
-      srcWidth,
-      srcHeight,
-      dstX,
-      dstY,
-      dstWidth,
-      dstHeight));
+    lock (_syncLock)
+    {
+      _pendingSprites.Add(new SpriteCommand(
+        texturePath,
+        srcX,
+        srcY,
+        srcWidth,
+        srcHeight,
+        dstX,
+        dstY,
+        dstWidth,
+        dstHeight));
+    }
+  }
+
+  public void Present()
+  {
+    lock (_syncLock)
+    {
+      _activeSprites.Clear();
+      (_activeSprites, _pendingSprites) = (_pendingSprites, _activeSprites);
+
+      _activeRectangles.Clear();
+      (_activeRectangles, _pendingRectangles) = (_pendingRectangles, _activeRectangles);
+    }
   }
 
   public void DrawAll(
@@ -95,10 +115,20 @@ internal sealed class RenderQueue
     Texture2D pixelTexture,
     Func<string, Texture2D?>? textureResolver = null)
   {
+    List<SpriteCommand> spritesToDraw;
+    List<RectangleCommand> rectanglesToDraw;
+
+    lock (_syncLock)
+    {
+      spritesToDraw = _activeSprites;
+      rectanglesToDraw = _activeRectangles;
+    }
+
     spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
-    while (_spriteQueue.TryDequeue(out var spriteCmd))
+    for (int i = 0; i < spritesToDraw.Count; i++)
     {
+      var spriteCmd = spritesToDraw[i];
       Texture2D? texture = textureResolver?.Invoke(spriteCmd.TexturePath);
       if (texture == null)
       {
@@ -110,8 +140,9 @@ internal sealed class RenderQueue
       spriteBatch.Draw(texture, destRect, sourceRect, Color.White);
     }
 
-    while (_rectangleQueue.TryDequeue(out var rectCmd))
+    for (int i = 0; i < rectanglesToDraw.Count; i++)
     {
+      var rectCmd = rectanglesToDraw[i];
       var rect = new Rectangle(rectCmd.X, rectCmd.Y, rectCmd.Width, rectCmd.Height);
       var color = new Color(rectCmd.Color.R, rectCmd.Color.G, rectCmd.Color.B, rectCmd.Color.A);
       spriteBatch.Draw(pixelTexture, rect, color);
