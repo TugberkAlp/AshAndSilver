@@ -10,7 +10,7 @@ public class Player
   public float Speed { get; set; }
   public EngineColor Color { get; set; }
 
-  public Player(int id, float x, float y, EngineColor color, float speed = 200f)
+  public Player(int id, float x, float y, EngineColor color, float speed)
   {
     Id = id;
     X = x;

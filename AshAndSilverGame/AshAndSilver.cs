@@ -28,13 +28,13 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
-    _players.Add(new Player(LocalPlayerId, 32, 32, EngineColor.Black));
-    _players.Add(new Player(2, 64, 32, EngineColor.White));
+    _players.Add(new Player(LocalPlayerId, 32, 32, EngineColor.Black, 80f));
+    _players.Add(new Player(2, 64, 32, EngineColor.White, 80f));
   }
 
   protected override void Initialize()
   {
-    _window.BackgroundColor = EngineColor.CornflowerBlue;
+    _window.BackgroundColor = EngineColor.Black;
 
     _currentMap = _mapLoader.Load("map1", MapPath);
     _collisionChecker = new CollisionChecker(_currentMap.Colliders);
