@@ -18,6 +18,10 @@ public class AshAndSilver : GameEngine
   private const string TilesetPath = "Assets/Maps/village_tiles.png";
   private const int TilesetColumns = 8;
 
+  private const string PlayerSpritePath = "Assets/Sprites/Player/player_walk.png";
+  private const int SpriteFrameSize = 32;
+  private const int InitialFrameIndex = 0;
+
   private WorldMap? _currentMap;
   private WorldMapRenderer? _mapRenderer;
   private CollisionChecker? _collisionChecker;
@@ -92,11 +96,27 @@ public class AshAndSilver : GameEngine
 
     foreach (var player in _players)
     {
-      int drawX = (int)(player.X * RenderScale);
-      int drawY = (int)(player.Y * RenderScale);
-      int drawSize = (int)(PlayerSize * RenderScale);
+      int srcX = InitialFrameIndex * SpriteFrameSize;
+      int srcY = 0;
 
-      _window.QueueRectangle(drawX, drawY, drawSize, drawSize, player.Color);
+      int dstWidth = (int)(SpriteFrameSize * RenderScale);
+      int dstHeight = (int)(SpriteFrameSize * RenderScale);
+
+      // Çarpışma kutusu (PlayerSize x PlayerSize) merkezini sprite altına/ortasına hizala
+      float collisionOffsetWorld = (SpriteFrameSize - PlayerSize) * 0.5f;
+      int dstX = (int)((player.X - collisionOffsetWorld) * RenderScale);
+      int dstY = (int)((player.Y - (SpriteFrameSize - PlayerSize)) * RenderScale);
+
+      _window.QueueSprite(
+        PlayerSpritePath,
+        srcX,
+        srcY,
+        SpriteFrameSize,
+        SpriteFrameSize,
+        dstX,
+        dstY,
+        dstWidth,
+        dstHeight);
     }
   }
 }
