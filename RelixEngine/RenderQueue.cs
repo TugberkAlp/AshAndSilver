@@ -103,10 +103,12 @@ internal sealed class RenderQueue
     lock (_syncLock)
     {
       _activeSprites.Clear();
-      (_activeSprites, _pendingSprites) = (_pendingSprites, _activeSprites);
+      _activeSprites.AddRange(_pendingSprites);
+      _pendingSprites.Clear();
 
       _activeRectangles.Clear();
-      (_activeRectangles, _pendingRectangles) = (_pendingRectangles, _activeRectangles);
+      _activeRectangles.AddRange(_pendingRectangles);
+      _pendingRectangles.Clear();
     }
   }
 
@@ -115,20 +117,20 @@ internal sealed class RenderQueue
     Texture2D pixelTexture,
     Func<string, Texture2D?>? textureResolver = null)
   {
-    List<SpriteCommand> spritesToDraw;
-    List<RectangleCommand> rectanglesToDraw;
+    SpriteCommand[] spritesSnapshot;
+    RectangleCommand[] rectanglesSnapshot;
 
     lock (_syncLock)
     {
-      spritesToDraw = _activeSprites;
-      rectanglesToDraw = _activeRectangles;
+      spritesSnapshot = _activeSprites.ToArray();
+      rectanglesSnapshot = _activeRectangles.ToArray();
     }
 
     spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
-    for (int i = 0; i < spritesToDraw.Count; i++)
+    for (int i = 0; i < spritesSnapshot.Length; i++)
     {
-      var spriteCmd = spritesToDraw[i];
+      var spriteCmd = spritesSnapshot[i];
       Texture2D? texture = textureResolver?.Invoke(spriteCmd.TexturePath);
       if (texture == null)
       {
@@ -140,9 +142,9 @@ internal sealed class RenderQueue
       spriteBatch.Draw(texture, destRect, sourceRect, Color.White);
     }
 
-    for (int i = 0; i < rectanglesToDraw.Count; i++)
+    for (int i = 0; i < rectanglesSnapshot.Length; i++)
     {
-      var rectCmd = rectanglesToDraw[i];
+      var rectCmd = rectanglesSnapshot[i];
       var rect = new Rectangle(rectCmd.X, rectCmd.Y, rectCmd.Width, rectCmd.Height);
       var color = new Color(rectCmd.Color.R, rectCmd.Color.G, rectCmd.Color.B, rectCmd.Color.A);
       spriteBatch.Draw(pixelTexture, rect, color);

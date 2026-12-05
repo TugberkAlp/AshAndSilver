@@ -44,7 +44,7 @@ public abstract class GameEngine
       Render();
       _gameWindow?.Present();
 
-      Thread.Sleep(15);
+      Thread.Sleep(16);
     }
     _gameWindow?.Close();
   }
