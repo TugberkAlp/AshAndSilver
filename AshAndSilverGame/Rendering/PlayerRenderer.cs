@@ -6,8 +6,6 @@ public sealed class PlayerRenderer
 {
   private const string DefaultSpritePath = "Assets/Sprites/Player/player_walk.png";
   private const int DefaultFrameSize = 32;
-  private const int DefaultFrameIndex = 0;
-  private const int DefaultRowIndex = 0;
   private const float HalfFactor = 0.5f;
 
   private readonly string _spritePath;
@@ -32,8 +30,11 @@ public sealed class PlayerRenderer
     float? visualWorldWidth = null,
     float? visualWorldHeight = null)
   {
-    int srcX = DefaultFrameIndex * _frameWidth;
-    int srcY = DefaultRowIndex * _frameHeight;
+    
+    int rowIndex = GetRowIndexForDirection(player.Direction);
+
+    int srcX = player.AnimationFrame * _frameWidth;
+    int srcY = rowIndex * _frameHeight;
 
     float worldWidth = visualWorldWidth ?? _frameWidth;
     float worldHeight = visualWorldHeight ?? _frameHeight;
@@ -57,5 +58,17 @@ public sealed class PlayerRenderer
       dstY,
       dstWidth,
       dstHeight);
+  }
+
+  private static int GetRowIndexForDirection(FacingDirection direction)
+  {
+    return direction switch
+    {
+      FacingDirection.Down => 0,
+      FacingDirection.Up => 1,
+      FacingDirection.Left => 2,
+      FacingDirection.Right => 3,
+      _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, null)
+    };
   }
 }

@@ -94,7 +94,7 @@ public class AshAndSilver : GameEngine
 
     foreach (var player in _players)
     {
-      _playerRenderer.Draw(_window,player, RenderScale, PlayerSize);
+      _playerRenderer.Draw(_window, player, RenderScale, PlayerSize);
     }
   }
 }

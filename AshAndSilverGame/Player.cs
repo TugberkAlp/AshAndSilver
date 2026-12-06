@@ -21,8 +21,14 @@ public class Player
   public float BonusSpeed { get; private set; }
   public float CurrentSpeed => BaseSpeed + BonusSpeed;
   public EngineColor Color { get; set; }
+  private int FrameCount { get; set; }
   public FacingDirection Direction { get; set; } = FacingDirection.Down;
   public bool IsMoving { get; private set; }
+  public int AnimationFrame {get; private set;}
+  private float _animationTimer {get; set;}
+  private const float StrideDistance = 20f;
+  private const float InitialAnimationTimer = 0f;
+  private const int FirstFrameIndex = 0;
 
   public Player(int id, float x, float y, EngineColor color, 
   float baseSpeed = DefaultTilesPerSecond * AshAndSilver.DefaultTileSize)
@@ -33,6 +39,13 @@ public class Player
     BaseSpeed = baseSpeed;
     BonusSpeed = DefaultBonusSpeed;
     Color = color;
+    FrameCount = 2;
+  }
+
+  public void ResetAnimation()
+  {
+    AnimationFrame = FirstFrameIndex;
+    _animationTimer = InitialAnimationTimer;
   }
 
   public void AddSpeedBonus(float amount)
@@ -70,6 +83,7 @@ public class Player
 
     if (!hasMoveInput)
     {
+      ResetAnimation();
       return;
     }
 
@@ -81,7 +95,20 @@ public class Player
 
     X += normalizedX * CurrentSpeed * deltaTime;
     Y += normalizedY * CurrentSpeed * deltaTime;
+    UpdateWalkAnimation(deltaTime);
   }
+
+  private void UpdateWalkAnimation(float deltaTime)
+  {
+    _animationTimer += CurrentSpeed * deltaTime;
+
+    while (_animationTimer >= StrideDistance)
+    {
+      _animationTimer -= StrideDistance;
+      AnimationFrame = (AnimationFrame + 1) % FrameCount;
+    }
+  }
+
   private void UpdateFacingDirection(float moveX, float moveY)
   {
     if (MathF.Abs(moveX) >= MathF.Abs(moveY))
