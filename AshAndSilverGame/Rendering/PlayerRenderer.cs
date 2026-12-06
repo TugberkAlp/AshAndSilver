@@ -29,7 +29,9 @@ public sealed class PlayerRenderer
     float renderScale,
     float collisionSize,
     float? visualWorldWidth = null,
-    float? visualWorldHeight = null)
+    float? visualWorldHeight = null,
+    float cameraX = 0f,
+    float cameraY = 0f)
   {
     int srcX = entity.AnimationFrame * _frameWidth;
     int srcY = GetRowIndexForDirection(entity.Direction) * _frameHeight;
@@ -41,8 +43,8 @@ public sealed class PlayerRenderer
     float offsetXWorld = (worldWidth - collisionSize) * HalfFactor;
     float offsetYWorld = worldHeight - collisionSize;
 
-    int dstX = (int)((entity.X - offsetXWorld) * renderScale);
-    int dstY = (int)((entity.Y - offsetYWorld) * renderScale);
+    int dstX = (int)((entity.X - offsetXWorld - cameraX) * renderScale);
+    int dstY = (int)((entity.Y - offsetYWorld - cameraY) * renderScale);
     int dstWidth = (int)(worldWidth * renderScale);
     int dstHeight = (int)(worldHeight * renderScale);
 

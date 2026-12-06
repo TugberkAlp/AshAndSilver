@@ -4,6 +4,8 @@ public interface IGameWindow
 {
   bool IsOpen { get; }
   EngineColor BackgroundColor { get; set; }
+  int Width { get; }
+  int Height { get; }
   void Open();
   void Close();
   void Tick();

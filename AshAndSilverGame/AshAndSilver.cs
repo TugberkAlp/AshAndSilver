@@ -8,18 +8,20 @@ namespace AshAndSilverGame;
 
 public class AshAndSilver : GameEngine
 {
-  private readonly IGameWindow _window;
-  private readonly List<Entity> _entities = new();
-  private readonly TiledJsonMapLoader _mapLoader = new();
-
   private const int LocalPlayerId = 1;
   private const float RenderScale = 3f;
   private const float PlayerSize = 12f;
+  private const float CenterFactor = 0.5f;
   public const float DefaultTileSize = 16f;
   private const string MapPath = "maps/test_house.json";
   private const string TilesetPath = "Assets/Maps/village_tiles.png";
   private const int TilesetColumns = 8;
+
+  private readonly IGameWindow _window;
+  private readonly List<Entity> _entities = new();
+  private readonly TiledJsonMapLoader _mapLoader = new();
   private readonly PlayerRenderer _playerRenderer = new();
+  private readonly Camera _camera = new();
 
   private WorldMap? _currentMap;
   private WorldMapRenderer? _mapRenderer;
@@ -43,6 +45,8 @@ public class AshAndSilver : GameEngine
     _currentMap = _mapLoader.Load("map1", MapPath);
     _collisionChecker = new CollisionChecker(_currentMap.Colliders);
     _mapRenderer = new WorldMapRenderer(TilesetPath, TilesetColumns);
+
+    UpdateCameraToLocalPlayer();
 
     base.Initialize();
   }
@@ -79,8 +83,36 @@ public class AshAndSilver : GameEngine
           player.Y = resolvedY;
         }
       }
+    }
+    UpdateCameraToLocalPlayer();
+  }
 
-      
+  private void UpdateCameraToLocalPlayer()
+  {
+    if (_currentMap == null)
+    {
+      return;
+    }
+
+    foreach (var entity in _entities)
+    {
+      if (entity is Player player && player.Id == LocalPlayerId)
+      {
+        float targetX = player.X + (PlayerSize * CenterFactor);
+        float targetY = player.Y + (PlayerSize * CenterFactor);
+        float mapWorldWidth = _currentMap.WidthInTiles * _currentMap.TileSize;
+        float mapWorldHeight = _currentMap.HeightInTiles * _currentMap.TileSize;
+
+        _camera.Follow(
+          targetX,
+          targetY,
+          _window.Width,
+          _window.Height,
+          mapWorldWidth,
+          mapWorldHeight,
+          RenderScale);
+        break;
+      }
     }
   }
 
@@ -88,14 +120,19 @@ public class AshAndSilver : GameEngine
   {
     base.Render();
 
+    int cameraScreenX = (int)(_camera.X * RenderScale);
+    int cameraScreenY = (int)(_camera.Y * RenderScale);
+
     if (_currentMap != null && _mapRenderer != null)
     {
-      _mapRenderer.Draw(_window, _currentMap, RenderScale);
+      _mapRenderer.Draw(_window, _currentMap, RenderScale,
+       cameraScreenX, cameraScreenY);
     }
 
     foreach (var entity in _entities)
     {
-      _playerRenderer.Draw(_window, entity, RenderScale, PlayerSize);
+      _playerRenderer.Draw(_window, entity, RenderScale, PlayerSize,
+       cameraX: _camera.X, cameraY: _camera.Y);
     }
   }
 }
