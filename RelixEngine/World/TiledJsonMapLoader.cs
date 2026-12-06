@@ -82,7 +82,7 @@ namespace RelixEngine.World
       var layers = new List<TileLayerData>();
       var colliders = new List<WorldRect>();
 
-      // 2. Katmanları (Ground, Wall vb.) oku ve Wall katmanından çarpışma kutuları üret
+      // 2. Katmanları (Ground, Wall vb.) oku ve collision özelliği aktifse çarpışma kutuları üret
       if (root.TryGetProperty("layers", out JsonElement layersElement) &&
           layersElement.ValueKind == JsonValueKind.Array)
       {
@@ -115,6 +115,27 @@ namespace RelixEngine.World
             continue;
           }
 
+          // Katmanın kendi properties alanında collision = true var mı kontrol et
+          bool layerHasCollision = false;
+          if (layer.TryGetProperty("properties", out JsonElement layerProps) &&
+              layerProps.ValueKind == JsonValueKind.Array)
+          {
+            foreach (JsonElement prop in layerProps.EnumerateArray())
+            {
+              string? propName = prop.TryGetProperty("name", out JsonElement pNameProp)
+                  ? pNameProp.GetString()
+                  : null;
+
+              if (propName == "collision" &&
+                  prop.TryGetProperty("value", out JsonElement valProp) &&
+                  valProp.ValueKind == JsonValueKind.True)
+              {
+                layerHasCollision = true;
+                break;
+              }
+            }
+          }
+
           int[] tileIndices = new int[layerWidth * layerHeight];
           int i = 0;
 
@@ -125,8 +146,8 @@ namespace RelixEngine.World
             // Tiled'da 0 = boş karo; çizim için 0-tabanlı index'e (-1 = boş) çeviriyoruz
             tileIndices[i] = gid == 0 ? -1 : gid - firstGid;
 
-            // Wall katmanındaki bir kare collisionGids içindeyse dünya koordinatında kutu üret
-            if (layerName == "Wall" && collisionGids.Contains(gid))
+            // Katmanda collision = true varsa veya tile bazında collisionGids içindeyse kutu üret
+            if (gid != 0 && (layerHasCollision || collisionGids.Contains(gid)))
             {
               int col = i % layerWidth;
               int row = i / layerWidth;
