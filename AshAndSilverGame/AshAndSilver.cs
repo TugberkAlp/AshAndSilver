@@ -1,4 +1,5 @@
 using AshAndSilver.World;
+using AshAndSilverGame.Rendering;
 using RelixEngine;
 using RelixEngine.World;
 
@@ -17,10 +18,7 @@ public class AshAndSilver : GameEngine
   private const string MapPath = "maps/test_house.json";
   private const string TilesetPath = "Assets/Maps/village_tiles.png";
   private const int TilesetColumns = 8;
-
-  private const string PlayerSpritePath = "Assets/Sprites/Player/player_walk.png";
-  private const int SpriteFrameSize = 32;
-  private const int InitialFrameIndex = 0;
+  private readonly PlayerRenderer _playerRenderer = new();
 
   private WorldMap? _currentMap;
   private WorldMapRenderer? _mapRenderer;
@@ -96,27 +94,7 @@ public class AshAndSilver : GameEngine
 
     foreach (var player in _players)
     {
-      int srcX = InitialFrameIndex * SpriteFrameSize;
-      int srcY = 0;
-
-      int dstWidth = (int)(SpriteFrameSize * RenderScale);
-      int dstHeight = (int)(SpriteFrameSize * RenderScale);
-
-      // Çarpışma kutusu (PlayerSize x PlayerSize) merkezini sprite altına/ortasına hizala
-      float collisionOffsetWorld = (SpriteFrameSize - PlayerSize) * 0.5f;
-      int dstX = (int)((player.X - collisionOffsetWorld) * RenderScale);
-      int dstY = (int)((player.Y - (SpriteFrameSize - PlayerSize)) * RenderScale);
-
-      _window.QueueSprite(
-        PlayerSpritePath,
-        srcX,
-        srcY,
-        SpriteFrameSize,
-        SpriteFrameSize,
-        dstX,
-        dstY,
-        dstWidth,
-        dstHeight);
+      _playerRenderer.Draw(_window,player, RenderScale, PlayerSize);
     }
   }
 }
