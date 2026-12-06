@@ -1,3 +1,4 @@
+using AshAndSilverGame.Entities;
 using RelixEngine;
 
 namespace AshAndSilverGame.Rendering;
@@ -30,11 +31,8 @@ public sealed class PlayerRenderer
     float? visualWorldWidth = null,
     float? visualWorldHeight = null)
   {
-    
-    int rowIndex = GetRowIndexForDirection(player.Direction);
-
     int srcX = player.AnimationFrame * _frameWidth;
-    int srcY = rowIndex * _frameHeight;
+    int srcY = GetRowIndexForDirection(player.Direction) * _frameHeight;
 
     float worldWidth = visualWorldWidth ?? _frameWidth;
     float worldHeight = visualWorldHeight ?? _frameHeight;

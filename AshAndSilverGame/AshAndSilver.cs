@@ -1,4 +1,5 @@
 using AshAndSilver.World;
+using AshAndSilverGame.Entities;
 using AshAndSilverGame.Rendering;
 using RelixEngine;
 using RelixEngine.World;
@@ -31,8 +32,8 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
-    _players.Add(new Player(LocalPlayerId, 32, 32, EngineColor.Black));
-    _players.Add(new Player(2, 64, 32, EngineColor.White));
+    _players.Add(new Player(LocalPlayerId, 32, 32));
+    _players.Add(new Player(2, 64, 32));
   }
 
   protected override void Initialize()
