@@ -9,7 +9,7 @@ namespace AshAndSilverGame;
 public class AshAndSilver : GameEngine
 {
   private readonly IGameWindow _window;
-  private readonly List<Player> _players = new();
+  private readonly List<Entity> _entities = new();
   private readonly TiledJsonMapLoader _mapLoader = new();
 
   private const int LocalPlayerId = 1;
@@ -32,8 +32,8 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
-    _players.Add(new Player(LocalPlayerId, 32, 32));
-    _players.Add(new Player(2, 64, 32));
+    _entities.Add(new Player(LocalPlayerId, 32, 32));
+    _entities.Add(new Player(2, 64, 32));
   }
 
   protected override void Initialize()
@@ -51,36 +51,36 @@ public class AshAndSilver : GameEngine
   {
     base.Update(deltaTime);
 
-    foreach (var player in _players)
+    foreach (var entity in _entities)
     {
-      if (player.Id != LocalPlayerId)
+      if (entity is Player player && player.Id == LocalPlayerId)
       {
-        continue;
+        float prevX = player.X;
+        float prevY = player.Y;
+
+        player.Update(deltaTime, _window.Actions);
+
+        if (_collisionChecker != null)
+        {
+          float resolvedX = prevX;
+          float resolvedY = prevY;
+          float deltaX = player.X - prevX;
+          float deltaY = player.Y - prevY;
+
+          _collisionChecker.MoveWithSlide(
+            ref resolvedX,
+            ref resolvedY,
+            PlayerSize,
+            PlayerSize,
+            deltaX,
+            deltaY);
+
+          player.X = resolvedX;
+          player.Y = resolvedY;
+        }
       }
 
-      float prevX = player.X;
-      float prevY = player.Y;
-
-      player.Update(deltaTime, _window.Actions);
-
-      if (_collisionChecker != null)
-      {
-        float resolvedX = prevX;
-        float resolvedY = prevY;
-        float deltaX = player.X - prevX;
-        float deltaY = player.Y - prevY;
-
-        _collisionChecker.MoveWithSlide(
-          ref resolvedX,
-          ref resolvedY,
-          PlayerSize,
-          PlayerSize,
-          deltaX,
-          deltaY);
-
-        player.X = resolvedX;
-        player.Y = resolvedY;
-      }
+      
     }
   }
 
@@ -93,9 +93,9 @@ public class AshAndSilver : GameEngine
       _mapRenderer.Draw(_window, _currentMap, RenderScale);
     }
 
-    foreach (var player in _players)
+    foreach (var entity in _entities)
     {
-      _playerRenderer.Draw(_window, player, RenderScale, PlayerSize);
+      _playerRenderer.Draw(_window, entity, RenderScale, PlayerSize);
     }
   }
 }

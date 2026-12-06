@@ -25,14 +25,14 @@ public sealed class PlayerRenderer
 
   public void Draw(
     IGameWindow window,
-    Player player,
+    Entity entity,
     float renderScale,
     float collisionSize,
     float? visualWorldWidth = null,
     float? visualWorldHeight = null)
   {
-    int srcX = player.AnimationFrame * _frameWidth;
-    int srcY = GetRowIndexForDirection(player.Direction) * _frameHeight;
+    int srcX = entity.AnimationFrame * _frameWidth;
+    int srcY = GetRowIndexForDirection(entity.Direction) * _frameHeight;
 
     float worldWidth = visualWorldWidth ?? _frameWidth;
     float worldHeight = visualWorldHeight ?? _frameHeight;
@@ -41,8 +41,8 @@ public sealed class PlayerRenderer
     float offsetXWorld = (worldWidth - collisionSize) * HalfFactor;
     float offsetYWorld = worldHeight - collisionSize;
 
-    int dstX = (int)((player.X - offsetXWorld) * renderScale);
-    int dstY = (int)((player.Y - offsetYWorld) * renderScale);
+    int dstX = (int)((entity.X - offsetXWorld) * renderScale);
+    int dstY = (int)((entity.Y - offsetYWorld) * renderScale);
     int dstWidth = (int)(worldWidth * renderScale);
     int dstHeight = (int)(worldHeight * renderScale);
 
