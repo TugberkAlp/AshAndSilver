@@ -33,6 +33,10 @@ public sealed class PlayerRenderer
     float cameraX = 0f,
     float cameraY = 0f)
   {
+    string activeSpritePath = entity is Npc npc && !string.IsNullOrWhiteSpace(npc.SpritePath)
+      ? npc.SpritePath
+      : _spritePath;
+
     int srcX = entity.AnimationFrame * _frameWidth;
     int srcY = GetRowIndexForDirection(entity.Direction) * _frameHeight;
 
@@ -49,7 +53,7 @@ public sealed class PlayerRenderer
     int dstHeight = (int)(worldHeight * renderScale);
 
     window.QueueSprite(
-      _spritePath,
+      activeSpritePath,
       srcX,
       srcY,
       _frameWidth,

@@ -1,3 +1,4 @@
+using System.Linq;
 using AshAndSilver.World;
 using AshAndSilverGame.Entities;
 using AshAndSilverGame.Rendering;
@@ -35,7 +36,18 @@ public class AshAndSilver : GameEngine
   {
     _window = window;
     _entities.Add(new Player(LocalPlayerId, 32, 32));
-    _entities.Add(new Player(2, 64, 32));
+    _entities.Add(new Npc(
+      id: 2,
+      npcKey: "mom",
+      name: "Anne",
+      x: 80,
+      y: 48,
+      spritePath: "Assets/Sprites/Npc/mom.png",
+      dialogueLines: new[]
+      {
+        "Günaydın yavrum, güzel uyudun mu?",
+        "Baban dışarıda seni bekliyordu, bir uğra istersen."
+      }));
   }
 
   protected override void Initialize()
@@ -129,10 +141,15 @@ public class AshAndSilver : GameEngine
        cameraScreenX, cameraScreenY);
     }
 
-    foreach (var entity in _entities)
+    foreach (var entity in _entities.OrderBy(e => e.Y))
     {
-      _playerRenderer.Draw(_window, entity, RenderScale, PlayerSize,
-       cameraX: _camera.X, cameraY: _camera.Y);
+      _playerRenderer.Draw(
+        _window,
+        entity,
+        RenderScale,
+        PlayerSize,
+        cameraX: _camera.X,
+        cameraY: _camera.Y);
     }
   }
 }
