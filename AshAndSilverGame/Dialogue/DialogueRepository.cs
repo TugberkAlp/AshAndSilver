@@ -20,6 +20,7 @@ public interface IDialogueProvider
   IReadOnlyList<string> GetLinesForNpc(string npcKey);
 }
 
+
 public sealed class JsonDialogueProvider : IDialogueProvider
 {
   private readonly IReadOnlyDictionary<string, DialogueSet> _setsByNpcKey;
@@ -31,14 +32,26 @@ public sealed class JsonDialogueProvider : IDialogueProvider
       throw new ArgumentException("Dialogue JSON path cannot be null or whitespace.", nameof(jsonFilePath));
     }
 
-    if (!File.Exists(jsonFilePath))
+    string resolvedPath = ResolveFilePath(jsonFilePath);
+    if (!File.Exists(resolvedPath))
     {
       throw new FileNotFoundException("Dialogue data file was not found.", jsonFilePath);
     }
 
-    string rawJson = File.ReadAllText(jsonFilePath);
+    string rawJson = File.ReadAllText(resolvedPath);
     DialogueRootDto? root = JsonSerializer.Deserialize<DialogueRootDto>(rawJson, CreateSerializerOptions());
     _setsByNpcKey = BuildDialogueSets(root);
+  }
+
+  private static string ResolveFilePath(string path)
+  {
+    if (Path.IsPathRooted(path) || File.Exists(path))
+    {
+      return path;
+    }
+
+    string baseDirCandidate = Path.Combine(AppContext.BaseDirectory, path);
+    return File.Exists(baseDirCandidate) ? baseDirCandidate : path;
   }
 
   public DialogueSet? GetDialogueForNpc(string npcKey)
