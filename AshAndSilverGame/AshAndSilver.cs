@@ -24,14 +24,16 @@ public class AshAndSilver : GameEngine
   private readonly List<Entity> _entities = new();
   private readonly TiledJsonMapLoader _mapLoader = new();
   private readonly PlayerRenderer _playerRenderer = new();
+  private readonly DialogueBoxRenderer _dialogueBoxRenderer = new();
   private readonly Camera _camera = new();
+  private readonly IDialogueProvider _dialogueProvider;
 
   private WorldMap? _currentMap;
   private WorldMapRenderer? _mapRenderer;
   private CollisionChecker? _collisionChecker;
+  private DialogueSession _dialogueSession = new();
   private bool _wasInteractDown;
-  private string? _activeDialogueLine;
-  private string? _activeSpeakerName;
+  private string _lastLoggedPreview = string.Empty;
 
   public AshAndSilver() : this(new MonoGameWindow())
   {
@@ -40,7 +42,7 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
-    IDialogueProvider dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
+    _dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
 
     _entities.Add(new Player(LocalPlayerId, 32, 32));
     _entities.Add(new Npc(
@@ -50,7 +52,7 @@ public class AshAndSilver : GameEngine
       x: 80,
       y: 48,
       spritePath: "Assets/Sprites/Npc/mom.png",
-      dialogueProvider: dialogueProvider));
+      dialogueProvider: _dialogueProvider));
   }
 
   protected override void Initialize()
@@ -70,43 +72,51 @@ public class AshAndSilver : GameEngine
   {
     base.Update(deltaTime);
 
-    foreach (var entity in _entities)
+    _dialogueSession.Update(deltaTime);
+    LogDialogueProgressIfChanged();
+
+    HandlePlayerInteraction(_window.Actions);
+
+    if (!_dialogueSession.IsActive)
     {
-      if (entity is Player player && player.Id == LocalPlayerId)
+      foreach (var entity in _entities)
       {
-        float prevX = player.X;
-        float prevY = player.Y;
-
-        player.Update(deltaTime, _window.Actions);
-
-        if (_collisionChecker != null)
+        if (entity is Player player && player.Id == LocalPlayerId)
         {
-          float resolvedX = prevX;
-          float resolvedY = prevY;
-          float deltaX = player.X - prevX;
-          float deltaY = player.Y - prevY;
+          float prevX = player.X;
+          float prevY = player.Y;
 
-          IEnumerable<WorldRect> obstacles = GetObstacleColliders(player);
+          player.Update(deltaTime, _window.Actions);
 
-          _collisionChecker.MoveWithSlide(
-            ref resolvedX,
-            ref resolvedY,
-            player.ColliderWidth,
-            player.ColliderHeight,
-            deltaX,
-            deltaY,
-            obstacles);
+          if (_collisionChecker != null)
+          {
+            float resolvedX = prevX;
+            float resolvedY = prevY;
+            float deltaX = player.X - prevX;
+            float deltaY = player.Y - prevY;
 
-          player.X = resolvedX;
-          player.Y = resolvedY;
+            IEnumerable<WorldRect> obstacles = GetObstacleColliders(player);
+
+            _collisionChecker.MoveWithSlide(
+              ref resolvedX,
+              ref resolvedY,
+              player.ColliderWidth,
+              player.ColliderHeight,
+              deltaX,
+              deltaY,
+              obstacles);
+
+            player.X = resolvedX;
+            player.Y = resolvedY;
+          }
         }
-        HandlePlayerInteraction(player, _window.Actions);
       }
     }
+
     UpdateCameraToLocalPlayer();
   }
 
-  private void HandlePlayerInteraction(Player player, IActionInput? actions)
+  private void HandlePlayerInteraction(IActionInput? actions)
   {
     if (actions == null)
     {
@@ -123,21 +133,46 @@ public class AshAndSilver : GameEngine
       return;
     }
 
-    Npc? targetNpc = FindNearestInteractableNpc(player);
+    if (_dialogueSession.IsActive)
+    {
+      _dialogueSession.AdvanceOrComplete();
+      LogDialogueProgressIfChanged();
+      return;
+    }
+
+    Player? localPlayer = _entities.OfType<Player>().FirstOrDefault(p => p.Id == LocalPlayerId);
+    if (localPlayer == null)
+    {
+      return;
+    }
+
+    Npc? targetNpc = FindNearestInteractableNpc(localPlayer);
     if (targetNpc == null)
     {
       return;
     }
 
-    string? line = targetNpc.Interact(player.X, player.Y);
-    if (line == null)
+    targetNpc.FaceTowards(localPlayer.X, localPlayer.Y);
+    DialogueSet? set = _dialogueProvider.GetDialogueForNpc(targetNpc.NpcKey);
+    _dialogueSession = DialogueSession.FromSet(set, targetNpc.Name);
+    _lastLoggedPreview = string.Empty;
+    LogDialogueProgressIfChanged();
+  }
+
+  private void LogDialogueProgressIfChanged()
+  {
+    if (!_dialogueSession.IsActive)
     {
+      _lastLoggedPreview = string.Empty;
       return;
     }
 
-    _activeSpeakerName = targetNpc.Name;
-    _activeDialogueLine = line;
-    Console.WriteLine($"[{_activeSpeakerName}]: {_activeDialogueLine}");
+    string snapshot = $"{_dialogueSession.SpeakerName}: {_dialogueSession.VisibleText}";
+    if (snapshot != _lastLoggedPreview)
+    {
+      _lastLoggedPreview = snapshot;
+      Console.WriteLine($"[{_dialogueSession.SpeakerName}] {_dialogueSession.VisibleText}");
+    }
   }
 
   private Npc? FindNearestInteractableNpc(Player player)
@@ -241,5 +276,7 @@ public class AshAndSilver : GameEngine
         cameraX: _camera.X,
         cameraY: _camera.Y);
     }
+
+    _dialogueBoxRenderer.Draw(_window, _dialogueSession);
   }
 }

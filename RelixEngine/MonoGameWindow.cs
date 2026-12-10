@@ -92,6 +92,11 @@ public class MonoGameWindow : IGameWindow
       dstHeight);
   }
 
+  public void QueueText(string text, int x, int y, EngineColor color, int scale = 2)
+  {
+    _renderQueue.EnqueueText(text, x, y, color, scale);
+  }
+
   private sealed class InternalMonoGameHost : Game
   {
     private readonly GraphicsDeviceManager _graphics;

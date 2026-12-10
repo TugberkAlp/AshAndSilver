@@ -21,6 +21,7 @@ public interface IGameWindow
     int dstY,
     int dstWidth,
     int dstHeight);
+  void QueueText(string text, int x, int y, EngineColor color, int scale = 2);
   IGameInput Input { get; }
   IActionInput Actions { get; }
 }
