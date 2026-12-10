@@ -13,6 +13,7 @@ public class AshAndSilver : GameEngine
   private const int LocalPlayerId = 1;
   private const float RenderScale = 3f;
   private const float CenterFactor = 0.5f;
+  private const float MaxInteractDistance = 24f;
   public const float DefaultTileSize = 16f;
   private const string MapPath = "maps/test_house.json";
   private const string TilesetPath = "Assets/Maps/village_tiles.png";
@@ -28,6 +29,9 @@ public class AshAndSilver : GameEngine
   private WorldMap? _currentMap;
   private WorldMapRenderer? _mapRenderer;
   private CollisionChecker? _collisionChecker;
+  private bool _wasInteractDown;
+  private string? _activeDialogueLine;
+  private string? _activeSpeakerName;
 
   public AshAndSilver() : this(new MonoGameWindow())
   {
@@ -96,9 +100,76 @@ public class AshAndSilver : GameEngine
           player.X = resolvedX;
           player.Y = resolvedY;
         }
+        HandlePlayerInteraction(player, _window.Actions);
       }
     }
     UpdateCameraToLocalPlayer();
+  }
+
+  private void HandlePlayerInteraction(Player player, IActionInput? actions)
+  {
+    if (actions == null)
+    {
+      _wasInteractDown = false;
+      return;
+    }
+
+    bool isInteractDown = actions.IsActionDown(GameAction.Interact);
+    bool interactJustPressed = isInteractDown && !_wasInteractDown;
+    _wasInteractDown = isInteractDown;
+
+    if (!interactJustPressed)
+    {
+      return;
+    }
+
+    Npc? targetNpc = FindNearestInteractableNpc(player);
+    if (targetNpc == null)
+    {
+      return;
+    }
+
+    string? line = targetNpc.Interact(player.X, player.Y);
+    if (line == null)
+    {
+      return;
+    }
+
+    _activeSpeakerName = targetNpc.Name;
+    _activeDialogueLine = line;
+    Console.WriteLine($"[{_activeSpeakerName}]: {_activeDialogueLine}");
+  }
+
+  private Npc? FindNearestInteractableNpc(Player player)
+  {
+    float playerCenterX = player.X + (player.ColliderWidth * CenterFactor);
+    float playerCenterY = player.Y + (player.ColliderHeight * CenterFactor);
+
+    Npc? nearestNpc = null;
+    float bestDistanceSquared = MaxInteractDistance * MaxInteractDistance;
+
+    foreach (var entity in _entities)
+    {
+      if (entity is not Npc npc)
+      {
+        continue;
+      }
+
+      float npcCenterX = npc.X + (npc.ColliderWidth * CenterFactor);
+      float npcCenterY = npc.Y + (npc.ColliderHeight * CenterFactor);
+
+      float dx = npcCenterX - playerCenterX;
+      float dy = npcCenterY - playerCenterY;
+      float distSquared = (dx * dx) + (dy * dy);
+
+      if (distSquared <= bestDistanceSquared)
+      {
+        bestDistanceSquared = distSquared;
+        nearestNpc = npc;
+      }
+    }
+
+    return nearestNpc;
   }
 
   private void UpdateCameraToLocalPlayer()
