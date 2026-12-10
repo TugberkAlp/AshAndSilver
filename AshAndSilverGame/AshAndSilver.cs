@@ -1,5 +1,6 @@
 using System.Linq;
 using AshAndSilver.World;
+using AshAndSilverGame.Dialogue;
 using AshAndSilverGame.Entities;
 using AshAndSilverGame.Rendering;
 using RelixEngine;
@@ -16,6 +17,7 @@ public class AshAndSilver : GameEngine
   private const string MapPath = "maps/test_house.json";
   private const string TilesetPath = "Assets/Maps/village_tiles.png";
   private const int TilesetColumns = 8;
+  private const string DialogueDataPath = "Assets/Data/dialogues.json";
 
   private readonly IGameWindow _window;
   private readonly List<Entity> _entities = new();
@@ -34,6 +36,8 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
+    IDialogueProvider dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
+
     _entities.Add(new Player(LocalPlayerId, 32, 32));
     _entities.Add(new Npc(
       id: 2,
@@ -42,11 +46,7 @@ public class AshAndSilver : GameEngine
       x: 80,
       y: 48,
       spritePath: "Assets/Sprites/Npc/mom.png",
-      dialogueLines: new[]
-      {
-        "Günaydın yavrum, güzel uyudun mu?",
-        "Baban dışarıda seni bekliyordu, bir uğra istersen."
-      }));
+      dialogueProvider: dialogueProvider));
   }
 
   protected override void Initialize()

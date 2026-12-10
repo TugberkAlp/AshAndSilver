@@ -1,3 +1,5 @@
+using AshAndSilverGame.Dialogue;
+
 namespace AshAndSilverGame.Entities;
 
 public class Npc : Entity
@@ -12,19 +14,42 @@ public class Npc : Entity
   public string Name { get; }
   public string SpritePath { get; }
   public IReadOnlyList<string> DialogueLines => _dialogueLines;
-  public Npc(int id, string npcKey, string name, float x, float y, string spritePath, IEnumerable<string>? dialogueLines = null,
-  float baseSpeed = DefaultNpcSpeed, FacingDirection initialFacingDirection = FacingDirection.Down,
-  ColliderProfile colliderProfile = ColliderProfile.Adult,
-  float? customColliderWidth = null, float? customColliderHeight = null) 
-  : base(id, x, y, baseSpeed, colliderProfile: colliderProfile, customColliderWidth: customColliderWidth, customColliderHeight: customColliderHeight)
+
+  public Npc(
+    int id,
+    string npcKey,
+    string name,
+    float x,
+    float y,
+    string spritePath,
+    IDialogueProvider? dialogueProvider = null,
+    float baseSpeed = DefaultNpcSpeed,
+    FacingDirection initialFacingDirection = FacingDirection.Down,
+    ColliderProfile colliderProfile = ColliderProfile.Adult,
+    float? customColliderWidth = null,
+    float? customColliderHeight = null)
+    : base(
+      id,
+      x,
+      y,
+      baseSpeed,
+      colliderProfile: colliderProfile,
+      customColliderWidth: customColliderWidth,
+      customColliderHeight: customColliderHeight)
   {
+    if (string.IsNullOrWhiteSpace(npcKey))
+    {
+      throw new ArgumentException("NPC key cannot be null or whitespace.", nameof(npcKey));
+    }
+
     NpcKey = npcKey;
     Name = name;
     SpritePath = spritePath;
     Direction = initialFacingDirection;
-    _dialogueLines = dialogueLines?.ToList() ?? new List<string>();
+    _dialogueLines = dialogueProvider?.GetLinesForNpc(NpcKey) ?? Array.Empty<string>();
     _currentLineIndex = FirstLineIndex;
   }
+
   public string? Interact(float interactorX, float interactorY)
   {
     FaceTowards(interactorX, interactorY);

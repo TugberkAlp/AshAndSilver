@@ -1,0 +1,22 @@
+{
+  "dialogues": {
+    "mom": {
+      "npcKey": "mom",
+      "startLineId": "line_1",
+      "lines": [
+        {
+          "id": "line_1",
+          "speakerName": "Anne",
+          "text": "Günaydın yavrum, güzel uyudun mu?",
+          "nextLineId": "line_2"
+        },
+        {
+          "id": "line_2",
+          "speakerName": "Anne",
+          "text": "Baban dışarıda seni bekliyordu, bir uğra istersen.",
+          "nextLineId": null
+        }
+      ]
+    }
+  }
+}
