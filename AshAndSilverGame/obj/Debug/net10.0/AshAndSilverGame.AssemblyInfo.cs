@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AshAndSilverGame")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e860c7ccf1cdd99ca62efe034700cf7236f321c8")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+60cea359501d34ed2afedca91ce1cab336aff966")]
 [assembly: System.Reflection.AssemblyProductAttribute("AshAndSilverGame")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AshAndSilverGame")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

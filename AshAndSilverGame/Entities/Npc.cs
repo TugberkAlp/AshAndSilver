@@ -13,7 +13,10 @@ public class Npc : Entity
   public string SpritePath { get; }
   public IReadOnlyList<string> DialogueLines => _dialogueLines;
   public Npc(int id, string npcKey, string name, float x, float y, string spritePath, IEnumerable<string>? dialogueLines = null,
-  float baseSpeed = DefaultNpcSpeed, FacingDirection initialFacingDirection = FacingDirection.Down) : base(id, x, y, baseSpeed)
+  float baseSpeed = DefaultNpcSpeed, FacingDirection initialFacingDirection = FacingDirection.Down,
+  ColliderProfile colliderProfile = ColliderProfile.Adult,
+  float? customColliderWidth = null, float? customColliderHeight = null) 
+  : base(id, x, y, baseSpeed, colliderProfile: colliderProfile, customColliderWidth: customColliderWidth, customColliderHeight: customColliderHeight)
   {
     NpcKey = npcKey;
     Name = name;

@@ -9,8 +9,11 @@ public class Player : Entity
   private const float UnitStep = 1f;
 
   public Player(int id, float x, float y,
-                float baseSpeed = DefaultTilesPerSecond * AshAndSilver.DefaultTileSize)
-                : base(id, x, y, baseSpeed)
+                float baseSpeed = DefaultTilesPerSecond * AshAndSilver.DefaultTileSize,
+                ColliderProfile colliderProfile = ColliderProfile.Adult,
+                float? customColliderWidth = null,
+                float? customColliderHeight = null)
+                : base(id, x, y, baseSpeed, colliderProfile: colliderProfile, customColliderWidth: customColliderWidth, customColliderHeight: customColliderHeight)
   {
   }
 

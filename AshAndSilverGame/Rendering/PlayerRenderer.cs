@@ -7,6 +7,7 @@ public sealed class PlayerRenderer
 {
   private const string DefaultSpritePath = "Assets/Sprites/Player/player_walk.png";
   private const int DefaultFrameSize = 32;
+  private const int MinValidFrameSize = 1;
   private const float HalfFactor = 0.5f;
 
   private readonly string _spritePath;
@@ -27,7 +28,8 @@ public sealed class PlayerRenderer
     IGameWindow window,
     Entity entity,
     float renderScale,
-    float collisionSize,
+    float collisionWidth,
+    float? collisionHeight = null,
     float? visualWorldWidth = null,
     float? visualWorldHeight = null,
     float cameraX = 0f,
@@ -37,15 +39,24 @@ public sealed class PlayerRenderer
       ? npc.SpritePath
       : _spritePath;
 
-    int srcX = entity.AnimationFrame * _frameWidth;
-    int srcY = GetRowIndexForDirection(entity.Direction) * _frameHeight;
+    int frameWidth = entity.SpriteFrameWidth >= MinValidFrameSize
+      ? entity.SpriteFrameWidth
+      : _frameWidth;
 
-    float worldWidth = visualWorldWidth ?? _frameWidth;
-    float worldHeight = visualWorldHeight ?? _frameHeight;
+    int frameHeight = entity.SpriteFrameHeight >= MinValidFrameSize
+      ? entity.SpriteFrameHeight
+      : _frameHeight;
 
-    // Çarpışma kutusunu yatayda ortalayıp dikeyde ayak hizasına oturtur
-    float offsetXWorld = (worldWidth - collisionSize) * HalfFactor;
-    float offsetYWorld = worldHeight - collisionSize;
+    int srcX = entity.AnimationFrame * frameWidth;
+    int srcY = GetRowIndexForDirection(entity.Direction) * frameHeight;
+
+    float worldWidth = visualWorldWidth ?? frameWidth;
+    float worldHeight = visualWorldHeight ?? frameHeight;
+    float boxHeight = collisionHeight ?? collisionWidth;
+
+    // Çarpışma kutusunu yatayda ortalayıp dikeyde ayak kutusunun tabanına oturtur
+    float offsetXWorld = (worldWidth - collisionWidth) * HalfFactor;
+    float offsetYWorld = worldHeight - boxHeight;
 
     int dstX = (int)((entity.X - offsetXWorld - cameraX) * renderScale);
     int dstY = (int)((entity.Y - offsetYWorld - cameraY) * renderScale);
@@ -56,8 +67,8 @@ public sealed class PlayerRenderer
       activeSpritePath,
       srcX,
       srcY,
-      _frameWidth,
-      _frameHeight,
+      frameWidth,
+      frameHeight,
       dstX,
       dstY,
       dstWidth,

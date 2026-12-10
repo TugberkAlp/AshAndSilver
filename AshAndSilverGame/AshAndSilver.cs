@@ -11,7 +11,6 @@ public class AshAndSilver : GameEngine
 {
   private const int LocalPlayerId = 1;
   private const float RenderScale = 3f;
-  private const float PlayerSize = 12f;
   private const float CenterFactor = 0.5f;
   public const float DefaultTileSize = 16f;
   private const string MapPath = "maps/test_house.json";
@@ -88,8 +87,8 @@ public class AshAndSilver : GameEngine
           _collisionChecker.MoveWithSlide(
             ref resolvedX,
             ref resolvedY,
-            PlayerSize,
-            PlayerSize,
+            player.ColliderWidth,
+            player.ColliderHeight,
             deltaX,
             deltaY,
             obstacles);
@@ -113,8 +112,8 @@ public class AshAndSilver : GameEngine
     {
       if (entity is Player player && player.Id == LocalPlayerId)
       {
-        float targetX = player.X + (PlayerSize * CenterFactor);
-        float targetY = player.Y + (PlayerSize * CenterFactor);
+        float targetX = player.X + (player.ColliderWidth * CenterFactor);
+        float targetY = player.Y + (player.ColliderHeight * CenterFactor);
         float mapWorldWidth = _currentMap.WidthInTiles * _currentMap.TileSize;
         float mapWorldHeight = _currentMap.HeightInTiles * _currentMap.TileSize;
 
@@ -140,9 +139,9 @@ public class AshAndSilver : GameEngine
         continue;
       }
 
-      if (entity is Npc)
+      if (entity.BlocksMovement)
       {
-        yield return new WorldRect(entity.X, entity.Y, PlayerSize, PlayerSize);
+        yield return entity.GetCollisionBox();
       }
     }
   }
@@ -166,7 +165,8 @@ public class AshAndSilver : GameEngine
         _window,
         entity,
         RenderScale,
-        PlayerSize,
+        entity.ColliderWidth,
+        collisionHeight: entity.ColliderHeight,
         cameraX: _camera.X,
         cameraY: _camera.Y);
     }

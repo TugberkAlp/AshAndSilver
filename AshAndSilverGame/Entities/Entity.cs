@@ -1,3 +1,5 @@
+using RelixEngine.World;
+
 namespace AshAndSilverGame.Entities;
 
 public enum FacingDirection
@@ -6,6 +8,13 @@ public enum FacingDirection
   Down,
   Left,
   Right
+}
+
+public enum ColliderProfile
+{
+  Adult,
+  Child,
+  Large
 }
 
 public abstract class Entity
@@ -17,6 +26,16 @@ public abstract class Entity
   private const float InitialAnimationTimer = 0f;
   private const float ZeroInputThreshold = 0f;
   private const float MinVectorLength = 0.0001f;
+  private const int MinValidFrameSize = 1;
+
+  private const float AdultColliderWidth = 12f;
+  private const float AdultColliderHeight = 8f;
+  private const float ChildColliderWidth = 8f;
+  private const float ChildColliderHeight = 6f;
+  private const float LargeColliderWidth = 24f;
+  private const float LargeColliderHeight = 16f;
+  private const int DefaultSpriteFrameWidth = 32;
+  private const int DefaultSpriteFrameHeight = 32;
 
   private readonly int _frameCount;
   private float _animationTimer;
@@ -30,17 +49,48 @@ public abstract class Entity
   public FacingDirection Direction { get; set; } = FacingDirection.Down;
   public bool IsMoving { get; protected set; }
   public int AnimationFrame { get; protected set; }
+  public int SpriteFrameWidth { get; protected set; }
+  public int SpriteFrameHeight { get; protected set; }
 
-  protected Entity(int id, float x, float y, float baseSpeed, int frameCount = DefaultFrameCount)
+  public virtual bool BlocksMovement => true;
+  public float ColliderWidth { get; protected set; }
+  public float ColliderHeight { get; protected set; }
+
+  protected Entity(
+    int id,
+    float x,
+    float y,
+    float baseSpeed,
+    int frameCount = DefaultFrameCount,
+    ColliderProfile colliderProfile = ColliderProfile.Adult,
+    float? customColliderWidth = null,
+    float? customColliderHeight = null,
+    int? spriteFrameWidth = null,
+    int? spriteFrameHeight = null)
   {
     Id = id;
     X = x;
     Y = y;
     BaseSpeed = baseSpeed;
     BonusSpeed = DefaultBonusSpeed;
-    _frameCount = frameCount > 0 ? frameCount : DefaultFrameCount;
+    _frameCount = frameCount >= MinValidFrameSize ? frameCount : DefaultFrameCount;
     AnimationFrame = InitialFrameIndex;
     _animationTimer = InitialAnimationTimer;
+
+    SpriteFrameWidth = spriteFrameWidth is >= MinValidFrameSize
+      ? spriteFrameWidth.Value
+      : DefaultSpriteFrameWidth;
+
+    SpriteFrameHeight = spriteFrameHeight is >= MinValidFrameSize
+      ? spriteFrameHeight.Value
+      : DefaultSpriteFrameHeight;
+
+    ApplyColliderProfile(colliderProfile, customColliderWidth, customColliderHeight);
+  }
+
+  public WorldRect GetCollisionBox()
+  {
+    return new WorldRect(X, Y, ColliderWidth, ColliderHeight);
   }
 
   public void ResetAnimation()
@@ -109,5 +159,21 @@ public abstract class Entity
       _animationTimer -= StrideDistance;
       AnimationFrame = (AnimationFrame + 1) % _frameCount;
     }
+  }
+
+  private void ApplyColliderProfile(
+    ColliderProfile profile,
+    float? customWidth,
+    float? customHeight)
+  {
+    (float defaultWidth, float defaultHeight) = profile switch
+    {
+      ColliderProfile.Child => (ChildColliderWidth, ChildColliderHeight),
+      ColliderProfile.Large => (LargeColliderWidth, LargeColliderHeight),
+      _ => (AdultColliderWidth, AdultColliderHeight)
+    };
+
+    ColliderWidth = customWidth ?? defaultWidth;
+    ColliderHeight = customHeight ?? defaultHeight;
   }
 }
