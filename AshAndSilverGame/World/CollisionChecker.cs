@@ -5,6 +5,8 @@ namespace AshAndSilver.World
 {
   public sealed class CollisionChecker
   {
+    private const float ZeroDelta = 0f;
+
     private readonly IReadOnlyList<WorldRect> _colliders;
 
     public CollisionChecker(IReadOnlyList<WorldRect> colliders)
@@ -12,20 +14,34 @@ namespace AshAndSilver.World
       _colliders = colliders;
     }
 
-    public bool CanMoveTo(float x, float y, float width, float height)
+    public bool CanMoveTo(
+      float x,
+      float y,
+      float width,
+      float height,
+      IEnumerable<WorldRect>? extraColliders = null)
     {
-      if (_colliders == null)
-      {
-        return true;
-      }
-
       var candidateRect = new WorldRect(x, y, width, height);
 
-      foreach (WorldRect collider in _colliders)
+      if (_colliders != null)
       {
-        if (candidateRect.Intersects(collider))
+        foreach (WorldRect collider in _colliders)
         {
-          return false;
+          if (candidateRect.Intersects(collider))
+          {
+            return false;
+          }
+        }
+      }
+
+      if (extraColliders != null)
+      {
+        foreach (WorldRect extraCollider in extraColliders)
+        {
+          if (candidateRect.Intersects(extraCollider))
+          {
+            return false;
+          }
         }
       }
 
@@ -33,26 +49,27 @@ namespace AshAndSilver.World
     }
 
     public void MoveWithSlide(
-        ref float x,
-        ref float y,
-        float width,
-        float height,
-        float deltaX,
-        float deltaY)
+      ref float x,
+      ref float y,
+      float width,
+      float height,
+      float deltaX,
+      float deltaY,
+      IEnumerable<WorldRect>? extraColliders = null)
     {
-      if (deltaX != 0f)
+      if (deltaX != ZeroDelta)
       {
         float nextX = x + deltaX;
-        if (CanMoveTo(nextX, y, width, height))
+        if (CanMoveTo(nextX, y, width, height, extraColliders))
         {
           x = nextX;
         }
       }
 
-      if (deltaY != 0f)
+      if (deltaY != ZeroDelta)
       {
         float nextY = y + deltaY;
-        if (CanMoveTo(x, nextY, width, height))
+        if (CanMoveTo(x, nextY, width, height, extraColliders))
         {
           y = nextY;
         }

@@ -83,13 +83,16 @@ public class AshAndSilver : GameEngine
           float deltaX = player.X - prevX;
           float deltaY = player.Y - prevY;
 
+          IEnumerable<WorldRect> obstacles = GetObstacleColliders(player);
+
           _collisionChecker.MoveWithSlide(
             ref resolvedX,
             ref resolvedY,
             PlayerSize,
             PlayerSize,
             deltaX,
-            deltaY);
+            deltaY,
+            obstacles);
 
           player.X = resolvedX;
           player.Y = resolvedY;
@@ -124,6 +127,22 @@ public class AshAndSilver : GameEngine
           mapWorldHeight,
           RenderScale);
         break;
+      }
+    }
+  }
+
+  private IEnumerable<WorldRect> GetObstacleColliders(Entity movingEntity)
+  {
+    foreach (var entity in _entities)
+    {
+      if (ReferenceEquals(entity, movingEntity))
+      {
+        continue;
+      }
+
+      if (entity is Npc)
+      {
+        yield return new WorldRect(entity.X, entity.Y, PlayerSize, PlayerSize);
       }
     }
   }
