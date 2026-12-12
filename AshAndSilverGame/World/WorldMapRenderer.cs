@@ -5,13 +5,13 @@ namespace AshAndSilver.World
 {
   public sealed class WorldMapRenderer
   {
-    private readonly string _tilesetTexturePath;
-    private readonly int _tilesetColumns;
+    private readonly string? _fallbackTilesetTexturePath;
+    private readonly int _fallbackTilesetColumns;
 
-    public WorldMapRenderer(string tilesetTexturePath, int tilesetColumns)
+    public WorldMapRenderer(string? tilesetTexturePath = null, int tilesetColumns = 8)
     {
-      _tilesetTexturePath = tilesetTexturePath;
-      _tilesetColumns = tilesetColumns > 0 ? tilesetColumns : 1;
+      _fallbackTilesetTexturePath = tilesetTexturePath;
+      _fallbackTilesetColumns = tilesetColumns > 0 ? tilesetColumns : 1;
     }
 
     public void Draw(
@@ -21,7 +21,7 @@ namespace AshAndSilver.World
       int cameraX = 0,
       int cameraY = 0)
     {
-      if (window == null || map == null || string.IsNullOrWhiteSpace(_tilesetTexturePath))
+      if (window == null || map == null)
       {
         return;
       }
@@ -35,31 +35,54 @@ namespace AshAndSilver.World
         {
           for (int col = 0; col < layer.Width; col++)
           {
-            int tileId = layer.GetTileId(col, row);
-            if (tileId < 0)
+            int gid = layer.GetTileId(col, row);
+            if (gid <= 0)
             {
               continue;
             }
 
-            int srcCol = tileId % _tilesetColumns;
-            int srcRow = tileId / _tilesetColumns;
+            if (map.ResolvedTiles.TryGetValue(gid, out ResolvedTileDef? tileDef))
+            {
+              int scaledW = (int)(tileDef.Width * renderScale);
+              int scaledH = (int)(tileDef.Height * renderScale);
 
-            int srcX = srcCol * tileSize;
-            int srcY = srcRow * tileSize;
+              int dstX = (int)(col * tileSize * renderScale) - cameraX;
+              int dstY = (int)(((row + 1) * tileSize) * renderScale) - scaledH - cameraY;
 
-            int dstX = (int)(col * tileSize * renderScale) - cameraX;
-            int dstY = (int)(row * tileSize * renderScale) - cameraY;
+              window.QueueSprite(
+                tileDef.TexturePath,
+                tileDef.SrcX,
+                tileDef.SrcY,
+                tileDef.Width,
+                tileDef.Height,
+                dstX,
+                dstY,
+                scaledW,
+                scaledH);
+            }
+            else if (!string.IsNullOrWhiteSpace(_fallbackTilesetTexturePath))
+            {
+              int localIndex = gid - 1;
+              int srcCol = localIndex % _fallbackTilesetColumns;
+              int srcRow = localIndex / _fallbackTilesetColumns;
 
-            window.QueueSprite(
-              _tilesetTexturePath,
-              srcX,
-              srcY,
-              tileSize,
-              tileSize,
-              dstX,
-              dstY,
-              scaledTileSize,
-              scaledTileSize);
+              int srcX = srcCol * tileSize;
+              int srcY = srcRow * tileSize;
+
+              int dstX = (int)(col * tileSize * renderScale) - cameraX;
+              int dstY = (int)(row * tileSize * renderScale) - cameraY;
+
+              window.QueueSprite(
+                _fallbackTilesetTexturePath,
+                srcX,
+                srcY,
+                tileSize,
+                tileSize,
+                dstX,
+                dstY,
+                scaledTileSize,
+                scaledTileSize);
+            }
           }
         }
       }
