@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using AshAndSilver.World;
 using AshAndSilverGame.Dialogue;
@@ -14,10 +15,10 @@ public class AshAndSilver : GameEngine
   private const float RenderScale = 3f;
   private const float CenterFactor = 0.5f;
   private const float MaxInteractDistance = 24f;
+  private const float PortalCooldownSeconds = 0.35f;
   public const float DefaultTileSize = 16f;
-  private const string MapPath = "maps/test_house.json";
-  private const string TilesetPath = "Assets/Maps/village_tiles.png";
-  private const int TilesetColumns = 8;
+
+  private const string InitialMapPath = "maps/test_house.json";
   private const string DialogueDataPath = "Assets/Data/dialogues.json";
 
   private readonly IGameWindow _window;
@@ -32,8 +33,12 @@ public class AshAndSilver : GameEngine
   private WorldMapRenderer? _mapRenderer;
   private CollisionChecker? _collisionChecker;
   private DialogueSession _dialogueSession = new();
+  private Player? _localPlayer;
+
   private bool _wasInteractDown;
   private string _lastLoggedPreview = string.Empty;
+  private float _portalCooldown;
+  private WorldRect? _suppressedPortalRect;
 
   public AshAndSilver() : this(new MonoGameWindow())
   {
@@ -44,7 +49,8 @@ public class AshAndSilver : GameEngine
     _window = window;
     _dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
 
-    _entities.Add(new Player(LocalPlayerId, 32, 32));
+    _localPlayer = new Player(LocalPlayerId, 32, 32);
+    _entities.Add(_localPlayer);
     _entities.Add(new Npc(
       id: 2,
       npcKey: "mom",
@@ -58,12 +64,9 @@ public class AshAndSilver : GameEngine
   protected override void Initialize()
   {
     _window.BackgroundColor = EngineColor.Black;
+    _mapRenderer = new WorldMapRenderer();
 
-    _currentMap = _mapLoader.Load("map1", MapPath);
-    _collisionChecker = new CollisionChecker(_currentMap.Colliders);
-    _mapRenderer = new WorldMapRenderer(TilesetPath, TilesetColumns);
-
-    UpdateCameraToLocalPlayer();
+    LoadMap(InitialMapPath, spawnX: null, spawnY: null);
 
     base.Initialize();
   }
@@ -71,6 +74,11 @@ public class AshAndSilver : GameEngine
   protected override void Update(float deltaTime)
   {
     base.Update(deltaTime);
+
+    if (_portalCooldown > 0f)
+    {
+      _portalCooldown = MathF.Max(0f, _portalCooldown - deltaTime);
+    }
 
     _dialogueSession.Update(deltaTime);
     LogDialogueProgressIfChanged();
@@ -110,6 +118,71 @@ public class AshAndSilver : GameEngine
             player.Y = resolvedY;
           }
         }
+      }
+
+      CheckPortalTransitions();
+    }
+
+    UpdateCameraToLocalPlayer();
+  }
+
+  private void CheckPortalTransitions()
+  {
+    if (_currentMap == null || _localPlayer == null)
+    {
+      return;
+    }
+
+    WorldRect playerRect = _localPlayer.GetCollisionBox();
+
+    if (_suppressedPortalRect.HasValue && !_suppressedPortalRect.Value.Intersects(playerRect))
+    {
+      _suppressedPortalRect = null;
+    }
+
+    if (_portalCooldown > 0f)
+    {
+      return;
+    }
+
+    foreach (MapPortal portal in _currentMap.Portals)
+    {
+      if (!portal.Bounds.Intersects(playerRect))
+      {
+        continue;
+      }
+
+      if (string.IsNullOrWhiteSpace(portal.TargetMap))
+      {
+        continue;
+      }
+
+      _portalCooldown = PortalCooldownSeconds;
+      LoadMap(portal.TargetMap, portal.SpawnX, portal.SpawnY);
+
+      WorldRect arrivedRect = _localPlayer.GetCollisionBox();
+      MapPortal? landedPortal = _currentMap.Portals.FirstOrDefault(p => p.Bounds.Intersects(arrivedRect));
+      _suppressedPortalRect = landedPortal?.Bounds;
+      break;
+    }
+  }
+
+  private void LoadMap(string mapPath, float? spawnX, float? spawnY)
+  {
+    string mapId = Path.GetFileNameWithoutExtension(mapPath);
+    _currentMap = _mapLoader.Load(mapId, mapPath);
+    _collisionChecker = new CollisionChecker(_currentMap.Colliders);
+
+    if (_localPlayer != null)
+    {
+      if (spawnX.HasValue)
+      {
+        _localPlayer.X = spawnX.Value;
+      }
+
+      if (spawnY.HasValue)
+      {
+        _localPlayer.Y = spawnY.Value;
       }
     }
 

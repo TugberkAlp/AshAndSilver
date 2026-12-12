@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace RelixEngine.World
@@ -71,6 +72,7 @@ namespace RelixEngine.World
     public IReadOnlyList<TileLayerData> Layers { get; }
     public IReadOnlyList<WorldRect> Colliders { get; }
     public IReadOnlyDictionary<int, ResolvedTileDef> ResolvedTiles { get; }
+    public IReadOnlyList<MapPortal> Portals { get; }
 
     public WorldMap(
       string id,
@@ -79,7 +81,8 @@ namespace RelixEngine.World
       int tileSize,
       IReadOnlyList<TileLayerData> layers,
       IReadOnlyList<WorldRect> colliders,
-      IReadOnlyDictionary<int, ResolvedTileDef>? resolvedTiles = null)
+      IReadOnlyDictionary<int, ResolvedTileDef>? resolvedTiles = null,
+      IReadOnlyList<MapPortal>? portals = null)
     {
       Id = id;
       WidthInTiles = widthInTiles;
@@ -88,6 +91,7 @@ namespace RelixEngine.World
       Layers = layers;
       Colliders = colliders;
       ResolvedTiles = resolvedTiles ?? new Dictionary<int, ResolvedTileDef>();
+      Portals = portals ?? Array.Empty<MapPortal>();
     }
   }
 }

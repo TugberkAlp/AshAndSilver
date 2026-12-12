@@ -29,6 +29,44 @@
          "y":0
         }, 
         {
+         "draworder":"topdown",
+         "id":8,
+         "name":"Portals",
+         "objects":[
+                {
+                 "height":16,
+                 "id":16,
+                 "name":"",
+                 "properties":[
+                        {
+                         "name":"spawnX",
+                         "type":"float",
+                         "value":235
+                        }, 
+                        {
+                         "name":"spawnY",
+                         "type":"float",
+                         "value":261
+                        }, 
+                        {
+                         "name":"targetMap",
+                         "type":"string",
+                         "value":"maps\/test_outside.json"
+                        }],
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":32,
+                 "x":144,
+                 "y":224
+                }],
+         "opacity":1,
+         "type":"objectgroup",
+         "visible":true,
+         "x":0,
+         "y":0
+        }, 
+        {
          "data":[7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
             7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7,
             7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7,
@@ -60,8 +98,8 @@
          "x":0,
          "y":0
         }],
- "nextlayerid":8,
- "nextobjectid":16,
+ "nextlayerid":9,
+ "nextobjectid":17,
  "orientation":"orthogonal",
  "renderorder":"right-down",
  "tiledversion":"1.11.2",

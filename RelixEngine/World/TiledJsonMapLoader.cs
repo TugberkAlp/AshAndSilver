@@ -64,6 +64,7 @@ namespace RelixEngine.World
 
       var layers = new List<TileLayerData>();
       var colliders = new List<WorldRect>();
+      var portals = new List<MapPortal>();
 
       if (root.TryGetProperty("layers", out JsonElement layersElement) &&
           layersElement.ValueKind == JsonValueKind.Array)
@@ -73,6 +74,12 @@ namespace RelixEngine.World
           string layerType = layer.TryGetProperty("type", out JsonElement typeProp)
               ? typeProp.GetString() ?? string.Empty
               : string.Empty;
+
+          if (layerType == "objectgroup")
+          {
+            ParsePortalsFromObjectLayer(layer, tileSize, portals);
+            continue;
+          }
 
           if (layerType != "tilelayer")
           {
@@ -134,7 +141,96 @@ namespace RelixEngine.World
           tileSize,
           layers,
           colliders,
-          resolvedTiles);
+          resolvedTiles,
+          portals);
+    }
+
+    private static void ParsePortalsFromObjectLayer(
+      JsonElement layer,
+      int tileSize,
+      List<MapPortal> portals)
+    {
+      if (!layer.TryGetProperty("objects", out JsonElement objectsElement) ||
+          objectsElement.ValueKind != JsonValueKind.Array)
+      {
+        return;
+      }
+
+      foreach (JsonElement obj in objectsElement.EnumerateArray())
+      {
+        string? targetMap = GetStringProperty(obj, "targetMap");
+        if (string.IsNullOrWhiteSpace(targetMap))
+        {
+          continue;
+        }
+
+        float x = obj.TryGetProperty("x", out JsonElement xProp) ? xProp.GetSingle() : 0f;
+        float y = obj.TryGetProperty("y", out JsonElement yProp) ? yProp.GetSingle() : 0f;
+        float w = obj.TryGetProperty("width", out JsonElement wProp) ? wProp.GetSingle() : tileSize;
+        float h = obj.TryGetProperty("height", out JsonElement hProp) ? hProp.GetSingle() : tileSize;
+
+        float spawnX = GetFloatProperty(obj, "spawnX", x);
+        float spawnY = GetFloatProperty(obj, "spawnY", y);
+
+        portals.Add(new MapPortal(new WorldRect(x, y, w, h), targetMap, spawnX, spawnY));
+      }
+    }
+
+    private static string? GetStringProperty(JsonElement element, string propName)
+    {
+      if (!element.TryGetProperty("properties", out JsonElement propsElement) ||
+          propsElement.ValueKind != JsonValueKind.Array)
+      {
+        return null;
+      }
+
+      foreach (JsonElement prop in propsElement.EnumerateArray())
+      {
+        string? name = prop.TryGetProperty("name", out JsonElement nameProp)
+            ? nameProp.GetString()
+            : null;
+
+        if (name == propName && prop.TryGetProperty("value", out JsonElement valProp))
+        {
+          return valProp.GetString();
+        }
+      }
+
+      return null;
+    }
+
+    private static float GetFloatProperty(JsonElement element, string propName, float fallback)
+    {
+      if (!element.TryGetProperty("properties", out JsonElement propsElement) ||
+          propsElement.ValueKind != JsonValueKind.Array)
+      {
+        return fallback;
+      }
+
+      foreach (JsonElement prop in propsElement.EnumerateArray())
+      {
+        string? name = prop.TryGetProperty("name", out JsonElement nameProp)
+            ? nameProp.GetString()
+            : null;
+
+        if (name != propName || !prop.TryGetProperty("value", out JsonElement valProp))
+        {
+          continue;
+        }
+
+        if (valProp.ValueKind == JsonValueKind.Number && valProp.TryGetSingle(out float numVal))
+        {
+          return numVal;
+        }
+
+        if (valProp.ValueKind == JsonValueKind.String &&
+            float.TryParse(valProp.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float strVal))
+        {
+          return strVal;
+        }
+      }
+
+      return fallback;
     }
 
     private static TilesetDefinition ParseTileset(
@@ -439,6 +535,22 @@ namespace RelixEngine.World
       if (fromBaseDir != null)
       {
         return fromBaseDir;
+      }
+
+      string fileName = Path.GetFileName(rawPath);
+      if (!string.IsNullOrWhiteSpace(fileName))
+      {
+        string assetsMapsCandidate = Path.Combine(AppContext.BaseDirectory, "Assets", "Maps", fileName);
+        if (File.Exists(assetsMapsCandidate))
+        {
+          return assetsMapsCandidate;
+        }
+
+        string? byFileName = ResolveFilePath(fileName);
+        if (byFileName != null)
+        {
+          return byFileName;
+        }
       }
 
       return combined;
