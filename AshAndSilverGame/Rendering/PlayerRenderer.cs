@@ -8,7 +8,10 @@ public sealed class PlayerRenderer
   private const string DefaultSpritePath = "Assets/Sprites/Player/player_walk.png";
   private const int DefaultFrameSize = 32;
   private const int MinValidFrameSize = 1;
+  private const float BreathHeightRatio = 0.04f; // Yüksekliğin %4'ü kadar kabarma
+  private const float BreathWidthRatio = 0.02f;  // Genişliğin %2'si kadar açılma
   private const float HalfFactor = 0.5f;
+  private const float MinBreathThreshold = 0f;
 
   private readonly string _spritePath;
   private readonly int _frameWidth;
@@ -58,10 +61,26 @@ public sealed class PlayerRenderer
     float offsetXWorld = (worldWidth - collisionWidth) * HalfFactor;
     float offsetYWorld = worldHeight - boxHeight;
 
-    int dstX = (int)((entity.X - offsetXWorld - cameraX) * renderScale);
-    int dstY = (int)((entity.Y - offsetYWorld - cameraY) * renderScale);
-    int dstWidth = (int)(worldWidth * renderScale);
-    int dstHeight = (int)(worldHeight * renderScale);
+    float drawXWorld = entity.X - offsetXWorld - cameraX;
+    float drawYWorld = entity.Y - offsetYWorld - cameraY;
+    float drawWidthWorld = worldWidth;
+    float drawHeightWorld = worldHeight;
+
+    if (!entity.IsMoving && entity.BreathAmount > MinBreathThreshold)
+    {
+      float extraWidthWorld = drawWidthWorld * BreathWidthRatio * entity.BreathAmount;
+      float extraHeightWorld = drawHeightWorld * BreathHeightRatio * entity.BreathAmount;
+
+      drawXWorld -= extraWidthWorld * HalfFactor;
+      drawYWorld -= extraHeightWorld;
+      drawWidthWorld += extraWidthWorld;
+      drawHeightWorld += extraHeightWorld;
+    }
+
+    int dstX = (int)MathF.Round(drawXWorld * renderScale);
+    int dstY = (int)MathF.Round(drawYWorld * renderScale);
+    int dstWidth = (int)MathF.Round(drawWidthWorld * renderScale);
+    int dstHeight = (int)MathF.Round(drawHeightWorld * renderScale);
 
     window.QueueSprite(
       activeSpritePath,
