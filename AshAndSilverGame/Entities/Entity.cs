@@ -37,8 +37,10 @@ public abstract class Entity
   private const int DefaultSpriteFrameWidth = 32;
   private const int DefaultSpriteFrameHeight = 32;
 
+  private const float IdleStepSeconds = 1f;
   private readonly int _frameCount;
   private float _animationTimer;
+  private float _idleTimer;
 
   public int Id { get; }
   public float X { get; set; }
@@ -97,6 +99,7 @@ public abstract class Entity
   {
     AnimationFrame = InitialFrameIndex;
     _animationTimer = InitialAnimationTimer;
+    _idleTimer = InitialAnimationTimer;
   }
 
   public void AddSpeedBonus(float amount)
@@ -118,10 +121,18 @@ public abstract class Entity
     if (!hasMoveInput)
     {
       IsMoving = false;
-      ResetAnimation();
+      _animationTimer = InitialAnimationTimer;
+      UpdateIdleAnimation(deltaTime);
       return;
     }
 
+    if (!IsMoving)
+    {
+      AnimationFrame = InitialFrameIndex;
+      _animationTimer = InitialAnimationTimer;
+    }
+
+    _idleTimer = InitialAnimationTimer;
     IsMoving = true;
     UpdateFacingDirection(moveX, moveY);
 
@@ -157,6 +168,16 @@ public abstract class Entity
     while (_animationTimer >= StrideDistance)
     {
       _animationTimer -= StrideDistance;
+      AnimationFrame = (AnimationFrame + 1) % _frameCount;
+    }
+  }
+  protected void UpdateIdleAnimation(float deltaTime)
+  {
+    _idleTimer += deltaTime;
+
+    while (_idleTimer >= IdleStepSeconds)
+    {
+      _idleTimer -= IdleStepSeconds;
       AnimationFrame = (AnimationFrame + 1) % _frameCount;
     }
   }
