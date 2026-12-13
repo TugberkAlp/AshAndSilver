@@ -37,10 +37,15 @@ public abstract class Entity
   private const int DefaultSpriteFrameWidth = 32;
   private const int DefaultSpriteFrameHeight = 32;
 
-  private const float IdleStepSeconds = 1f;
+  private const float IdleBreathSpeed = 2.5f;
+  private const float InitialBreathPhase = 0f;
+  private const float MinBreathAmount = 0f;
+  private const float BreathWaveScale = 0.5f;
+  private const float BreathWaveOffset = 0.5f;
+
   private readonly int _frameCount;
   private float _animationTimer;
-  private float _idleTimer;
+  private float _breathPhase;
 
   public int Id { get; }
   public float X { get; set; }
@@ -53,6 +58,7 @@ public abstract class Entity
   public int AnimationFrame { get; protected set; }
   public int SpriteFrameWidth { get; protected set; }
   public int SpriteFrameHeight { get; protected set; }
+  public float BreathAmount { get; private set; }
 
   public virtual bool BlocksMovement => true;
   public float ColliderWidth { get; protected set; }
@@ -78,6 +84,8 @@ public abstract class Entity
     _frameCount = frameCount >= MinValidFrameSize ? frameCount : DefaultFrameCount;
     AnimationFrame = InitialFrameIndex;
     _animationTimer = InitialAnimationTimer;
+    _breathPhase = InitialBreathPhase;
+    BreathAmount = MinBreathAmount;
 
     SpriteFrameWidth = spriteFrameWidth is >= MinValidFrameSize
       ? spriteFrameWidth.Value
@@ -99,7 +107,7 @@ public abstract class Entity
   {
     AnimationFrame = InitialFrameIndex;
     _animationTimer = InitialAnimationTimer;
-    _idleTimer = InitialAnimationTimer;
+    ResetBreathState();
   }
 
   public void AddSpeedBonus(float amount)
@@ -132,7 +140,7 @@ public abstract class Entity
       _animationTimer = InitialAnimationTimer;
     }
 
-    _idleTimer = InitialAnimationTimer;
+    ResetBreathState();
     IsMoving = true;
     UpdateFacingDirection(moveX, moveY);
 
@@ -171,15 +179,18 @@ public abstract class Entity
       AnimationFrame = (AnimationFrame + 1) % _frameCount;
     }
   }
+
   protected void UpdateIdleAnimation(float deltaTime)
   {
-    _idleTimer += deltaTime;
+    AnimationFrame = InitialFrameIndex;
+    _breathPhase += IdleBreathSpeed * deltaTime;
+    BreathAmount = (MathF.Sin(_breathPhase) * BreathWaveScale) + BreathWaveOffset;
+  }
 
-    while (_idleTimer >= IdleStepSeconds)
-    {
-      _idleTimer -= IdleStepSeconds;
-      AnimationFrame = (AnimationFrame + 1) % _frameCount;
-    }
+  private void ResetBreathState()
+  {
+    _breathPhase = InitialBreathPhase;
+    BreathAmount = MinBreathAmount;
   }
 
   private void ApplyColliderProfile(

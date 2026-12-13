@@ -4,8 +4,12 @@ namespace AshAndSilverGame.Entities;
 
 public class Npc : Entity
 {
+  private const float NoMovement = 0f;
   private const float DefaultNpcSpeed = 0f;
   private const int FirstLineIndex = 0;
+  private const float ArrivalThreshold = 2f;
+  private float? _targetX;
+  private float? _targetY;
 
   private readonly IReadOnlyList<string> _dialogueLines;
   private int _currentLineIndex;
@@ -14,6 +18,7 @@ public class Npc : Entity
   public string Name { get; }
   public string SpritePath { get; }
   public IReadOnlyList<string> DialogueLines => _dialogueLines;
+  public bool HasMoveTarget => _targetX.HasValue && _targetY.HasValue;
 
   public Npc(
     int id,
@@ -50,6 +55,33 @@ public class Npc : Entity
     _currentLineIndex = FirstLineIndex;
   }
 
+  public void Update(float deltaTime)
+  {
+    if (_targetX is float targetX && _targetY is float targetY)
+    {
+      float dx = targetX - X;
+      float dy = targetY - Y;
+      float distanceToTarget = MathF.Sqrt(dx * dx + dy * dy);
+
+      if (distanceToTarget <= ArrivalThreshold)
+      {
+        X = targetX;
+        Y = targetY;
+        ClearMoveTarget();
+        ApplyMovement(NoMovement, NoMovement, deltaTime);
+        return;
+      }
+
+      float moveX = dx / distanceToTarget;
+      float moveY = dy / distanceToTarget;
+
+      ApplyMovement(moveX, moveY, deltaTime);
+    } else
+    {
+      ApplyMovement(NoMovement, NoMovement, deltaTime);
+    }
+  }
+
   public string? Interact(float interactorX, float interactorY)
   {
     FaceTowards(interactorX, interactorY);
@@ -70,4 +102,18 @@ public class Npc : Entity
     float deltaY = targetY - Y;
     UpdateFacingDirection(deltaX, deltaY);
   }
+
+  public void SetMoveTarget(float targetX, float targetY)
+  {
+    _targetX = targetX;
+    _targetY = targetY;
+  }
+
+  public void ClearMoveTarget()
+  {
+    _targetX = null;
+    _targetY = null;
+    IsMoving = false;
+  }
+
 }

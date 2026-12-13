@@ -118,6 +118,10 @@ public class AshAndSilver : GameEngine
             player.Y = resolvedY;
           }
         }
+        if (entity is Npc npc)
+        {
+          npc.Update(deltaTime);
+        }
       }
 
       CheckPortalTransitions();
