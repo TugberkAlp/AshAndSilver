@@ -117,6 +117,7 @@ public class MonoGameWindow : IGameWindow
       IsFixedTimeStep = true;
       TargetElapsedTime = TimeSpan.FromSeconds(1.0 / targetFps);
       _graphics.SynchronizeWithVerticalRetrace = true;
+      IsMouseVisible = true;
 
       Exiting += (_, _) => _owner.Close();
     }
