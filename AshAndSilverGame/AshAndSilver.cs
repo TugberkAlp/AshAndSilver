@@ -40,7 +40,7 @@ public class AshAndSilver : GameEngine
     _playSession = new PlaySession(_dialogueProvider, LocalPlayerId);
     _dialogueSession = new DialogueSession(_dialogueProvider);
     _gameState = new GameState(_playSession, _dialogueSession);
-    _menuState = new MenuState(StartGame);
+    _menuState = new MenuState(StartGame, _window.Input);
     _currentState = _menuState;
   }
 
