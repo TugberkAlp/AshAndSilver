@@ -33,7 +33,6 @@ public sealed class GameState : IGameState
 
     if (PauseMenuSession.IsOpen)
     {
-      // Pencere boyutu Render'da da güncellenir; Update'te varsayılan/son bilinen değerlerle ilerler
       PauseMenuSession.Update(deltaTime, input, _lastWindowWidth, _lastWindowHeight);
       return;
     }
