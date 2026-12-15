@@ -2,6 +2,7 @@ using AshAndSilver.World;
 using AshAndSilverGame.Dialogue;
 using AshAndSilverGame.Rendering;
 using AshAndSilverGame.Sessions;
+using AshAndSilverGame.States;
 using RelixEngine;
 
 namespace AshAndSilverGame;
@@ -22,6 +23,11 @@ public class AshAndSilver : GameEngine
   private readonly Camera _camera = new();
   private readonly IDialogueProvider _dialogueProvider;
   private readonly PlaySession _playSession;
+  private readonly DialogueSession _dialogueSession;
+  private readonly GameState _gameState;
+  private readonly MenuState _menuState;
+
+  private IGameState _currentState;
 
   public AshAndSilver() : this(new MonoGameWindow())
   {
@@ -32,12 +38,17 @@ public class AshAndSilver : GameEngine
     _window = window;
     _dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
     _playSession = new PlaySession(_dialogueProvider, LocalPlayerId);
+    _dialogueSession = new DialogueSession(_dialogueProvider);
+    _gameState = new GameState(_playSession, _dialogueSession);
+    _menuState = new MenuState(StartGame);
+    _currentState = _menuState;
   }
 
   protected override void Initialize()
   {
     _window.BackgroundColor = EngineColor.Black;
     _playSession.Initialize(InitialMapPath);
+    UpdateCamera();
 
     base.Initialize();
   }
@@ -45,9 +56,18 @@ public class AshAndSilver : GameEngine
   protected override void Update(float deltaTime)
   {
     base.Update(deltaTime);
+    
+    _currentState.Update(deltaTime, _window.Actions);
+    
+    if(ReferenceEquals(_currentState, _gameState))
+    {
+      UpdateCamera();
+    }
+  }
 
-    _playSession.Update(deltaTime, _window.Actions);
-    UpdateCamera();
+  private void StartGame()
+  {
+    _currentState = _gameState;
   }
 
   private void UpdateCamera()
@@ -77,7 +97,7 @@ public class AshAndSilver : GameEngine
   {
     base.Render();
 
-    _playSession.Render(
+    _currentState.Render(
       _window,
       _mapRenderer,
       _playerRenderer,

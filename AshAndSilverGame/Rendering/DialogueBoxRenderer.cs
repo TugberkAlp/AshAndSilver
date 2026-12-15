@@ -1,4 +1,4 @@
-using AshAndSilverGame.Dialogue;
+using AshAndSilverGame.Sessions;
 using RelixEngine;
 
 namespace AshAndSilverGame.Rendering;

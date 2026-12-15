@@ -14,7 +14,7 @@ public sealed class PlaySession
   private const int DefaultLocalPlayerId = 1;
   private const float DefaultPlayerStartX = 32f;
   private const float DefaultPlayerStartY = 32f;
-  private const float DefaultNpcId = 2;
+  private const int DefaultNpcId = 2;
   private const float DefaultNpcStartX = 80f;
   private const float DefaultNpcStartY = 48f;
   private const float CenterFactor = 0.5f;
@@ -32,10 +32,6 @@ public sealed class PlaySession
 
   private WorldMap? _currentMap;
   private CollisionChecker? _collisionChecker;
-  private DialogueSession _dialogueSession = new();
-
-  private bool _wasInteractDown;
-  private string _lastLoggedPreview = string.Empty;
   private float _portalCooldown;
   private WorldRect? _suppressedPortalRect;
 
@@ -61,7 +57,7 @@ public sealed class PlaySession
     _entities.Add(localPlayer);
 
     _entities.Add(new Npc(
-      id: (int)DefaultNpcId,
+      id: DefaultNpcId,
       npcKey: DefaultNpcKey,
       name: DefaultNpcName,
       x: DefaultNpcStartX,
@@ -79,23 +75,14 @@ public sealed class PlaySession
       _portalCooldown = MathF.Max(MinCooldownValue, _portalCooldown - deltaTime);
     }
 
-    _dialogueSession.Update(deltaTime);
-    LogDialogueProgressIfChanged();
-
-    HandlePlayerInteraction(actions);
-
-    if (!_dialogueSession.IsActive)
-    {
-      UpdateEntities(deltaTime, actions);
-      CheckPortalTransitions();
-    }
+    UpdateEntities(deltaTime, actions);
+    CheckPortalTransitions();
   }
 
   public void Render(
     IGameWindow window,
     WorldMapRenderer? mapRenderer,
     PlayerRenderer playerRenderer,
-    DialogueBoxRenderer dialogueBoxRenderer,
     Camera camera,
     float renderScale)
   {
@@ -118,8 +105,6 @@ public sealed class PlaySession
         cameraX: camera.X,
         cameraY: camera.Y);
     }
-
-    dialogueBoxRenderer.Draw(window, _dialogueSession);
   }
 
   public bool TryGetLocalPlayerFocusPoint(out float focusX, out float focusY)
@@ -135,6 +120,19 @@ public sealed class PlaySession
     focusX = localPlayer.X + (localPlayer.ColliderWidth * CenterFactor);
     focusY = localPlayer.Y + (localPlayer.ColliderHeight * CenterFactor);
     return true;
+  }
+
+  public bool TryFindInteractableNpc(out Npc? targetNpc, out Player? initiator)
+  {
+    initiator = FindLocalPlayer();
+    if (initiator == null)
+    {
+      targetNpc = null;
+      return false;
+    }
+
+    targetNpc = FindNearestInteractableNpc(initiator);
+    return targetNpc != null;
   }
 
   private void UpdateEntities(float deltaTime, IActionInput? actions)
@@ -249,65 +247,6 @@ public sealed class PlaySession
       {
         localPlayer.Y = spawnY.Value;
       }
-    }
-  }
-
-  private void HandlePlayerInteraction(IActionInput? actions)
-  {
-    if (actions == null)
-    {
-      _wasInteractDown = false;
-      return;
-    }
-
-    bool isInteractDown = actions.IsActionDown(GameAction.Interact);
-    bool interactJustPressed = isInteractDown && !_wasInteractDown;
-    _wasInteractDown = isInteractDown;
-
-    if (!interactJustPressed)
-    {
-      return;
-    }
-
-    if (_dialogueSession.IsActive)
-    {
-      _dialogueSession.AdvanceOrComplete();
-      LogDialogueProgressIfChanged();
-      return;
-    }
-
-    Player? localPlayer = FindLocalPlayer();
-    if (localPlayer == null)
-    {
-      return;
-    }
-
-    Npc? targetNpc = FindNearestInteractableNpc(localPlayer);
-    if (targetNpc == null)
-    {
-      return;
-    }
-
-    targetNpc.FaceTowards(localPlayer.X, localPlayer.Y);
-    DialogueSet? set = _dialogueProvider.GetDialogueForNpc(targetNpc.NpcKey);
-    _dialogueSession = DialogueSession.FromSet(set, targetNpc.Name);
-    _lastLoggedPreview = string.Empty;
-    LogDialogueProgressIfChanged();
-  }
-
-  private void LogDialogueProgressIfChanged()
-  {
-    if (!_dialogueSession.IsActive)
-    {
-      _lastLoggedPreview = string.Empty;
-      return;
-    }
-
-    string snapshot = $"{_dialogueSession.SpeakerName}: {_dialogueSession.VisibleText}";
-    if (snapshot != _lastLoggedPreview)
-    {
-      _lastLoggedPreview = snapshot;
-      Console.WriteLine($"[{_dialogueSession.SpeakerName}] {_dialogueSession.VisibleText}");
     }
   }
 
