@@ -34,6 +34,9 @@ public sealed class GameState : IGameState
     if (PauseMenuSession.IsOpen)
     {
       PauseMenuSession.Update(deltaTime, input, _lastWindowWidth, _lastWindowHeight);
+    }
+    if(ShouldPauseWorldSimulation())
+    {
       return;
     }
 
@@ -44,6 +47,16 @@ public sealed class GameState : IGameState
     {
       PlaySession.Update(deltaTime, actions);
     }
+  }
+
+  private bool ShouldPauseWorldSimulation()
+  {
+    bool hasBlockingLocalUi = PauseMenuSession.IsOpen;
+    if(!hasBlockingLocalUi)
+    {
+      return false;
+    }
+    return PlaySession.ActivePlayerCount <= 1;
   }
 
   public void Render(

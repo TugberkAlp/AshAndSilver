@@ -43,6 +43,8 @@ public sealed class PlaySession
     ? _currentMap.HeightInTiles * _currentMap.TileSize
     : null;
 
+  public int ActivePlayerCount => _entities.Count(e => e is Player);
+
   public PlaySession(IDialogueProvider dialogueProvider, int localPlayerId = DefaultLocalPlayerId)
   {
     _dialogueProvider = dialogueProvider;
