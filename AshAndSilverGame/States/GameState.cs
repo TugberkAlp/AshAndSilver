@@ -9,18 +9,35 @@ namespace AshAndSilverGame.States;
 public sealed class GameState : IGameState
 {
   private bool _wasInteractDown;
+  private bool _wasPauseDown;
+  private int _lastWindowWidth = 1280;
+  private int _lastWindowHeight = 720;
 
   public PlaySession PlaySession { get; }
   public DialogueSession DialogueSession { get; }
+  public PauseMenuSession PauseMenuSession { get; }
 
-  public GameState(PlaySession playSession, DialogueSession dialogueSession)
+  public GameState(
+    PlaySession playSession,
+    DialogueSession dialogueSession,
+    PauseMenuSession pauseMenuSession)
   {
     PlaySession = playSession ?? throw new ArgumentNullException(nameof(playSession));
     DialogueSession = dialogueSession ?? throw new ArgumentNullException(nameof(dialogueSession));
+    PauseMenuSession = pauseMenuSession ?? throw new ArgumentNullException(nameof(pauseMenuSession));
   }
 
-  public void Update(float deltaTime, IActionInput? actions)
+  public void Update(float deltaTime, IActionInput? actions, IGameInput? input = null)
   {
+    HandlePauseInput(actions);
+
+    if (PauseMenuSession.IsOpen)
+    {
+      // Pencere boyutu Render'da da güncellenir; Update'te varsayılan/son bilinen değerlerle ilerler
+      PauseMenuSession.Update(deltaTime, input, _lastWindowWidth, _lastWindowHeight);
+      return;
+    }
+
     DialogueSession.Update(deltaTime);
     HandleInteractInput(actions);
 
@@ -38,8 +55,30 @@ public sealed class GameState : IGameState
     Camera camera,
     float renderScale)
   {
+    _lastWindowWidth = window.Width;
+    _lastWindowHeight = window.Height;
+
     PlaySession.Render(window, mapRenderer, playerRenderer, camera, renderScale);
     DialogueSession.Render(window, dialogueBoxRenderer);
+    PauseMenuSession.Render(window);
+  }
+
+  private void HandlePauseInput(IActionInput? actions)
+  {
+    if (actions == null)
+    {
+      _wasPauseDown = false;
+      return;
+    }
+
+    bool isPauseDown = actions.IsActionDown(GameAction.Pause);
+    bool pauseJustPressed = isPauseDown && !_wasPauseDown;
+    _wasPauseDown = isPauseDown;
+
+    if (pauseJustPressed)
+    {
+      PauseMenuSession.Toggle();
+    }
   }
 
   private void HandleInteractInput(IActionInput? actions)

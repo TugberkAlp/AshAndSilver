@@ -6,7 +6,7 @@ namespace AshAndSilverGame.States;
 
 public interface IGameState
 {
-  void Update(float deltaTime, IActionInput? actions);
+  void Update(float deltaTime, IActionInput? actions, IGameInput? input = null);
   void Render(
     IGameWindow window,
     WorldMapRenderer? mapRenderer,

@@ -24,6 +24,7 @@ public class AshAndSilver : GameEngine
   private readonly IDialogueProvider _dialogueProvider;
   private readonly PlaySession _playSession;
   private readonly DialogueSession _dialogueSession;
+  private readonly PauseMenuSession _pauseMenuSession;
   private readonly GameState _gameState;
   private readonly MenuState _menuState;
 
@@ -39,7 +40,12 @@ public class AshAndSilver : GameEngine
     _dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
     _playSession = new PlaySession(_dialogueProvider, LocalPlayerId);
     _dialogueSession = new DialogueSession(_dialogueProvider);
-    _gameState = new GameState(_playSession, _dialogueSession);
+    _pauseMenuSession = new PauseMenuSession();
+    _gameState = new GameState
+    (_playSession,
+     _dialogueSession,
+     _pauseMenuSession
+     );
     _menuState = new MenuState(StartGame, _window.Input);
     _currentState = _menuState;
   }
@@ -57,16 +63,24 @@ public class AshAndSilver : GameEngine
   {
     base.Update(deltaTime);
     
-    _currentState.Update(deltaTime, _window.Actions);
+    _currentState.Update(deltaTime, _window.Actions, _window.Input);
     
     if(ReferenceEquals(_currentState, _gameState))
     {
+      if(_pauseMenuSession.ShouldExitToMenu)
+      {
+        _pauseMenuSession.ResetExitRequest();
+        _currentState = _menuState;
+        return;
+      }
       UpdateCamera();
     }
   }
 
   private void StartGame()
   {
+    _playSession.Initialize(InitialMapPath);
+    UpdateCamera();
     _currentState = _gameState;
   }
 

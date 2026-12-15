@@ -41,9 +41,10 @@ public sealed class MenuState : IGameState
     _startButton = new MenuButton(StartButtonLabel, 0, 0, ButtonWidth, ButtonHeight, _onStartGame);
   }
 
-  public void Update(float deltaTime, IActionInput? actions)
+  public void Update(float deltaTime, IActionInput? actions, IGameInput? input = null)
   {
-    _startButton.Update(_input);
+    IGameInput? activeInput = input ?? _input;
+    _startButton.Update(activeInput);
 
     if (actions == null)
     {
