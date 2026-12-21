@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AshAndSilver.World;
@@ -25,25 +26,41 @@ public sealed class PlaySession
   private const string DefaultNpcName = "Anne";
   private const string DefaultNpcSpritePath = "Assets/Sprites/Npc/mom.png";
 
+  private sealed class WorldInstance
+  {
+    public required string MapKey { get; init; }
+    public required string MapPath { get; init; }
+    public required WorldMap Map { get; init; }
+    public required CollisionChecker CollisionChecker { get; init; }
+    public List<Entity> Entities { get; } = new();
+  }
+
+  private sealed class PortalState
+  {
+    public float Cooldown { get; set; }
+    public WorldRect? SuppressedPortalRect { get; set; }
+  }
+
   private readonly IDialogueProvider _dialogueProvider;
   private readonly TiledJsonMapLoader _mapLoader = new();
-  private readonly List<Entity> _entities = new();
+  private readonly Dictionary<string, WorldInstance> _worlds = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<int, PortalState> _portalStates = new();
   private readonly int _localPlayerId;
 
-  private WorldMap? _currentMap;
-  private CollisionChecker? _collisionChecker;
-  private float _portalCooldown;
-  private WorldRect? _suppressedPortalRect;
+  private string? _activeWorldKey;
 
-  public float? MapWorldWidth => _currentMap != null
-    ? _currentMap.WidthInTiles * _currentMap.TileSize
+  public float? MapWorldWidth => GetActiveWorld() is { } world
+    ? world.Map.WidthInTiles * world.Map.TileSize
     : null;
 
-  public float? MapWorldHeight => _currentMap != null
-    ? _currentMap.HeightInTiles * _currentMap.TileSize
+  public float? MapWorldHeight => GetActiveWorld() is { } world
+    ? world.Map.HeightInTiles * world.Map.TileSize
     : null;
 
-  public int ActivePlayerCount => _entities.Count(e => e is Player);
+  public int ActivePlayerCount => _worlds.Values
+    .SelectMany(w => w.Entities)
+    .OfType<Player>()
+    .Count();
 
   public PlaySession(IDialogueProvider dialogueProvider, int localPlayerId = DefaultLocalPlayerId)
   {
@@ -53,12 +70,16 @@ public sealed class PlaySession
 
   public void Initialize(string initialMapPath)
   {
-    _entities.Clear();
+    _worlds.Clear();
+    _portalStates.Clear();
+
+    WorldInstance startWorld = GetOrCreateWorld(initialMapPath);
+    _activeWorldKey = startWorld.MapKey;
 
     Player localPlayer = new Player(_localPlayerId, DefaultPlayerStartX, DefaultPlayerStartY);
-    _entities.Add(localPlayer);
+    startWorld.Entities.Add(localPlayer);
 
-    _entities.Add(new Npc(
+    startWorld.Entities.Add(new Npc(
       id: DefaultNpcId,
       npcKey: DefaultNpcKey,
       name: DefaultNpcName,
@@ -66,19 +87,28 @@ public sealed class PlaySession
       y: DefaultNpcStartY,
       spritePath: DefaultNpcSpritePath,
       dialogueProvider: _dialogueProvider));
-
-    LoadMap(initialMapPath, spawnX: null, spawnY: null);
   }
 
   public void Update(float deltaTime, IActionInput? actions)
   {
-    if (_portalCooldown > MinCooldownValue)
+    UpdatePortalCooldowns(deltaTime);
+
+    List<(WorldInstance World, Entity Entity)> snapshot = _worlds.Values
+      .SelectMany(world => world.Entities.Select(entity => (world, entity)))
+      .ToList();
+
+    foreach ((WorldInstance world, Entity entity) in snapshot)
     {
-      _portalCooldown = MathF.Max(MinCooldownValue, _portalCooldown - deltaTime);
+      if (!world.Entities.Contains(entity))
+      {
+        continue;
+      }
+
+      UpdateEntity(world, entity, deltaTime, actions);
+      TryPortalEntity(world, entity);
     }
 
-    UpdateEntities(deltaTime, actions);
-    CheckPortalTransitions();
+    SyncActiveWorldToLocalPlayer();
   }
 
   public void Render(
@@ -88,15 +118,21 @@ public sealed class PlaySession
     Camera camera,
     float renderScale)
   {
+    WorldInstance? world = GetActiveWorld();
+    if (world == null)
+    {
+      return;
+    }
+
     int cameraScreenX = (int)(camera.X * renderScale);
     int cameraScreenY = (int)(camera.Y * renderScale);
 
-    if (_currentMap != null && mapRenderer != null)
+    if (mapRenderer != null)
     {
-      mapRenderer.Draw(window, _currentMap, renderScale, cameraScreenX, cameraScreenY);
+      mapRenderer.Draw(window, world.Map, renderScale, cameraScreenX, cameraScreenY);
     }
 
-    foreach (Entity entity in _entities.OrderBy(e => e.Y))
+    foreach (Entity entity in world.Entities.OrderBy(e => e.Y))
     {
       playerRenderer.Draw(
         window,
@@ -127,32 +163,41 @@ public sealed class PlaySession
   public bool TryFindInteractableNpc(out Npc? targetNpc, out Player? initiator)
   {
     initiator = FindLocalPlayer();
-    if (initiator == null)
+    WorldInstance? world = initiator != null ? FindWorldOfEntity(initiator) : GetActiveWorld();
+    if (initiator == null || world == null)
     {
       targetNpc = null;
       return false;
     }
 
-    targetNpc = FindNearestInteractableNpc(initiator);
+    targetNpc = FindNearestInteractableNpc(world, initiator);
     return targetNpc != null;
   }
 
-  private void UpdateEntities(float deltaTime, IActionInput? actions)
+  private void UpdatePortalCooldowns(float deltaTime)
   {
-    foreach (Entity entity in _entities)
+    foreach (PortalState state in _portalStates.Values)
     {
-      if (entity is Player player && player.Id == _localPlayerId)
+      if (state.Cooldown > MinCooldownValue)
       {
-        UpdateLocalPlayer(player, deltaTime, actions);
-      }
-      else if (entity is Npc npc)
-      {
-        npc.Update(deltaTime);
+        state.Cooldown = MathF.Max(MinCooldownValue, state.Cooldown - deltaTime);
       }
     }
   }
 
-  private void UpdateLocalPlayer(Player player, float deltaTime, IActionInput? actions)
+  private void UpdateEntity(WorldInstance world, Entity entity, float deltaTime, IActionInput? actions)
+  {
+    if (entity is Player player && player.Id == _localPlayerId)
+    {
+      UpdateLocalPlayer(world, player, deltaTime, actions);
+    }
+    else if (entity is Npc npc)
+    {
+      npc.Update(deltaTime);
+    }
+  }
+
+  private void UpdateLocalPlayer(WorldInstance world, Player player, float deltaTime, IActionInput? actions)
   {
     if (actions == null)
     {
@@ -164,19 +209,14 @@ public sealed class PlaySession
 
     player.Update(deltaTime, actions);
 
-    if (_collisionChecker == null)
-    {
-      return;
-    }
-
     float resolvedX = prevX;
     float resolvedY = prevY;
     float deltaX = player.X - prevX;
     float deltaY = player.Y - prevY;
 
-    IEnumerable<WorldRect> obstacles = GetObstacleColliders(player);
+    IEnumerable<WorldRect> obstacles = GetObstacleColliders(world, player);
 
-    _collisionChecker.MoveWithSlide(
+    world.CollisionChecker.MoveWithSlide(
       ref resolvedX,
       ref resolvedY,
       player.ColliderWidth,
@@ -189,70 +229,133 @@ public sealed class PlaySession
     player.Y = resolvedY;
   }
 
-  private void CheckPortalTransitions()
+  private bool TryPortalEntity(WorldInstance currentWorld, Entity entity)
+  {
+    PortalState state = GetOrCreatePortalState(entity.Id);
+    WorldRect entityRect = entity.GetCollisionBox();
+
+    if (state.SuppressedPortalRect.HasValue &&
+        !state.SuppressedPortalRect.Value.Intersects(entityRect))
+    {
+      state.SuppressedPortalRect = null;
+    }
+
+    if (state.Cooldown > MinCooldownValue)
+    {
+      return false;
+    }
+
+    foreach (MapPortal portal in currentWorld.Map.Portals)
+    {
+      if (!portal.Bounds.Intersects(entityRect) || string.IsNullOrWhiteSpace(portal.TargetMap))
+      {
+        continue;
+      }
+
+      if (state.SuppressedPortalRect.HasValue &&
+          portal.Bounds.Equals(state.SuppressedPortalRect.Value))
+      {
+        continue;
+      }
+
+      WorldInstance targetWorld = GetOrCreateWorld(portal.TargetMap);
+      state.Cooldown = PortalCooldownSeconds;
+
+      currentWorld.Entities.Remove(entity);
+      if (!targetWorld.Entities.Contains(entity))
+      {
+        targetWorld.Entities.Add(entity);
+      }
+
+      entity.X = portal.SpawnX;
+      entity.Y = portal.SpawnY;
+
+      WorldRect arrivedRect = entity.GetCollisionBox();
+      MapPortal? landedPortal = targetWorld.Map.Portals.FirstOrDefault(p => p.Bounds.Intersects(arrivedRect));
+      state.SuppressedPortalRect = landedPortal?.Bounds;
+
+      if (entity is Player player && player.Id == _localPlayerId)
+      {
+        _activeWorldKey = targetWorld.MapKey;
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
+  private void SyncActiveWorldToLocalPlayer()
   {
     Player? localPlayer = FindLocalPlayer();
-    if (_currentMap == null || localPlayer == null)
+    if (localPlayer == null)
     {
       return;
     }
 
-    WorldRect playerRect = localPlayer.GetCollisionBox();
-
-    if (_suppressedPortalRect.HasValue && !_suppressedPortalRect.Value.Intersects(playerRect))
+    if (FindWorldOfEntity(localPlayer) is { } playerWorld)
     {
-      _suppressedPortalRect = null;
-    }
-
-    if (_portalCooldown > MinCooldownValue)
-    {
-      return;
-    }
-
-    foreach (MapPortal portal in _currentMap.Portals)
-    {
-      if (!portal.Bounds.Intersects(playerRect))
-      {
-        continue;
-      }
-
-      if (string.IsNullOrWhiteSpace(portal.TargetMap))
-      {
-        continue;
-      }
-
-      _portalCooldown = PortalCooldownSeconds;
-      LoadMap(portal.TargetMap, portal.SpawnX, portal.SpawnY);
-
-      WorldRect arrivedRect = localPlayer.GetCollisionBox();
-      MapPortal? landedPortal = _currentMap.Portals.FirstOrDefault(p => p.Bounds.Intersects(arrivedRect));
-      _suppressedPortalRect = landedPortal?.Bounds;
-      break;
+      _activeWorldKey = playerWorld.MapKey;
     }
   }
 
-  private void LoadMap(string mapPath, float? spawnX, float? spawnY)
+  private WorldInstance GetOrCreateWorld(string mapPath)
   {
+    string mapKey = NormalizeMapKey(mapPath);
+    if (_worlds.TryGetValue(mapKey, out WorldInstance? existing))
+    {
+      return existing;
+    }
+
     string mapId = Path.GetFileNameWithoutExtension(mapPath);
-    _currentMap = _mapLoader.Load(mapId, mapPath);
-    _collisionChecker = new CollisionChecker(_currentMap.Colliders);
-
-    Player? localPlayer = FindLocalPlayer();
-    if (localPlayer != null)
+    WorldMap map = _mapLoader.Load(mapId, mapPath);
+    var created = new WorldInstance
     {
-      if (spawnX.HasValue)
-      {
-        localPlayer.X = spawnX.Value;
-      }
+      MapKey = mapKey,
+      MapPath = mapPath,
+      Map = map,
+      CollisionChecker = new CollisionChecker(map.Colliders)
+    };
 
-      if (spawnY.HasValue)
-      {
-        localPlayer.Y = spawnY.Value;
-      }
-    }
+    _worlds[mapKey] = created;
+    return created;
   }
 
-  private Npc? FindNearestInteractableNpc(Player player)
+  private PortalState GetOrCreatePortalState(int entityId)
+  {
+    if (!_portalStates.TryGetValue(entityId, out PortalState? state))
+    {
+      state = new PortalState();
+      _portalStates[entityId] = state;
+    }
+
+    return state;
+  }
+
+  private WorldInstance? GetActiveWorld()
+  {
+    if (_activeWorldKey != null && _worlds.TryGetValue(_activeWorldKey, out WorldInstance? world))
+    {
+      return world;
+    }
+
+    return _worlds.Values.FirstOrDefault();
+  }
+
+  private WorldInstance? FindWorldOfEntity(Entity entity)
+  {
+    return _worlds.Values.FirstOrDefault(w => w.Entities.Contains(entity));
+  }
+
+  private Player? FindLocalPlayer()
+  {
+    return _worlds.Values
+      .SelectMany(w => w.Entities)
+      .OfType<Player>()
+      .FirstOrDefault(p => p.Id == _localPlayerId);
+  }
+
+  private static Npc? FindNearestInteractableNpc(WorldInstance world, Player player)
   {
     float playerCenterX = player.X + (player.ColliderWidth * CenterFactor);
     float playerCenterY = player.Y + (player.ColliderHeight * CenterFactor);
@@ -260,7 +363,7 @@ public sealed class PlaySession
     Npc? nearestNpc = null;
     float bestDistanceSquared = MaxInteractDistance * MaxInteractDistance;
 
-    foreach (Entity entity in _entities)
+    foreach (Entity entity in world.Entities)
     {
       if (entity is not Npc npc)
       {
@@ -284,14 +387,9 @@ public sealed class PlaySession
     return nearestNpc;
   }
 
-  private Player? FindLocalPlayer()
+  private static IEnumerable<WorldRect> GetObstacleColliders(WorldInstance world, Entity movingEntity)
   {
-    return _entities.OfType<Player>().FirstOrDefault(p => p.Id == _localPlayerId);
-  }
-
-  private IEnumerable<WorldRect> GetObstacleColliders(Entity movingEntity)
-  {
-    foreach (Entity entity in _entities)
+    foreach (Entity entity in world.Entities)
     {
       if (ReferenceEquals(entity, movingEntity))
       {
@@ -303,5 +401,11 @@ public sealed class PlaySession
         yield return entity.GetCollisionBox();
       }
     }
+  }
+
+  private static string NormalizeMapKey(string mapPath)
+  {
+    string normalized = mapPath.Replace('\\', '/').Trim();
+    return Path.ChangeExtension(normalized, null)?.ToLowerInvariant() ?? normalized.ToLowerInvariant();
   }
 }
