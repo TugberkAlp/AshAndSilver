@@ -145,7 +145,7 @@
                         {
                          "name":"displayName",
                          "type":"string",
-                         "value":"Baba"
+                         "value":"Babam"
                         }, 
                         {
                          "name":"facing",
@@ -181,7 +181,7 @@
          "y":0
         }],
  "nextlayerid":5,
- "nextobjectid":4,
+ "nextobjectid":7,
  "orientation":"orthogonal",
  "renderorder":"right-down",
  "tiledversion":"1.11.2",
