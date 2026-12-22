@@ -65,6 +65,7 @@ namespace RelixEngine.World
       var layers = new List<TileLayerData>();
       var colliders = new List<WorldRect>();
       var portals = new List<MapPortal>();
+      var npcSpawns = new List<MapNpcSpawn>();
 
       if (root.TryGetProperty("layers", out JsonElement layersElement) &&
           layersElement.ValueKind == JsonValueKind.Array)
@@ -77,7 +78,19 @@ namespace RelixEngine.World
 
           if (layerType == "objectgroup")
           {
-            ParsePortalsFromObjectLayer(layer, tileSize, portals);
+            string objectLayerName = layer.TryGetProperty("name", out JsonElement objNameProp)
+                ? objNameProp.GetString() ?? string.Empty
+                : string.Empty;
+
+            if (string.Equals(objectLayerName, "npcs", StringComparison.OrdinalIgnoreCase))
+            {
+              ParseNpcSpawnsFromObjectLayer(layer, npcSpawns);
+            }
+            else
+            {
+              ParsePortalsFromObjectLayer(layer, tileSize, portals);
+            }
+
             continue;
           }
 
@@ -142,7 +155,8 @@ namespace RelixEngine.World
           layers,
           colliders,
           resolvedTiles,
-          portals);
+          portals,
+          npcSpawns);
     }
 
     private static void ParsePortalsFromObjectLayer(
@@ -173,6 +187,51 @@ namespace RelixEngine.World
         float spawnY = GetFloatProperty(obj, "spawnY", y);
 
         portals.Add(new MapPortal(new WorldRect(x, y, w, h), targetMap, spawnX, spawnY));
+      }
+    }
+
+    private static void ParseNpcSpawnsFromObjectLayer(
+      JsonElement layer,
+      List<MapNpcSpawn> npcSpawns)
+    {
+      if (!layer.TryGetProperty("objects", out JsonElement objectsElement) ||
+          objectsElement.ValueKind != JsonValueKind.Array)
+      {
+        return;
+      }
+      foreach (JsonElement obj in objectsElement.EnumerateArray())
+      {
+        string? npcKey = GetStringProperty(obj, "npcKey");
+        string? spritePath = GetStringProperty(obj, "sprite");
+
+        if (string.IsNullOrWhiteSpace(npcKey) || string.IsNullOrWhiteSpace(spritePath))
+        {
+          continue;
+        }
+
+        float x = obj.TryGetProperty("x", out JsonElement xProp) ? xProp.GetSingle() : 0f;
+        float y = obj.TryGetProperty("y", out JsonElement yProp) ? yProp.GetSingle() : 0f;
+
+        string? rawDisplayName = GetStringProperty(obj, "displayName");
+        string displayName = string.IsNullOrWhiteSpace(rawDisplayName) ? npcKey : rawDisplayName;
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+          displayName = npcKey;
+        }
+
+        string? facing = GetStringProperty(obj, "facing");
+        float speed = GetFloatProperty(obj, "speed", 0f);
+        string? colliderProfile = GetStringProperty(obj, "colliderProfile");
+
+        npcSpawns.Add(new MapNpcSpawn(
+          npcKey: npcKey,
+          displayName: displayName,
+          spritePath: spritePath,
+          x: x,
+          y: y,
+          facing: facing,
+          speed: speed,
+          colliderProfile: colliderProfile));
       }
     }
 

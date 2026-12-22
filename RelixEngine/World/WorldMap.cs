@@ -73,6 +73,7 @@ namespace RelixEngine.World
     public IReadOnlyList<WorldRect> Colliders { get; }
     public IReadOnlyDictionary<int, ResolvedTileDef> ResolvedTiles { get; }
     public IReadOnlyList<MapPortal> Portals { get; }
+    public IReadOnlyList<MapNpcSpawn> NpcSpawns { get; }
 
     public WorldMap(
       string id,
@@ -82,7 +83,8 @@ namespace RelixEngine.World
       IReadOnlyList<TileLayerData> layers,
       IReadOnlyList<WorldRect> colliders,
       IReadOnlyDictionary<int, ResolvedTileDef>? resolvedTiles = null,
-      IReadOnlyList<MapPortal>? portals = null)
+      IReadOnlyList<MapPortal>? portals = null,
+      IReadOnlyList<MapNpcSpawn>? npcSpawns = null)
     {
       Id = id;
       WidthInTiles = widthInTiles;
@@ -92,6 +94,7 @@ namespace RelixEngine.World
       Colliders = colliders;
       ResolvedTiles = resolvedTiles ?? new Dictionary<int, ResolvedTileDef>();
       Portals = portals ?? Array.Empty<MapPortal>();
+      NpcSpawns = npcSpawns ?? Array.Empty<MapNpcSpawn>();
     }
   }
 }
