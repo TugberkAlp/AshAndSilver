@@ -15,16 +15,11 @@ public sealed class PlaySession
   private const int DefaultLocalPlayerId = 1;
   private const float DefaultPlayerStartX = 32f;
   private const float DefaultPlayerStartY = 32f;
-  private const int DefaultNpcId = 2;
-  private const float DefaultNpcStartX = 80f;
-  private const float DefaultNpcStartY = 48f;
   private const float CenterFactor = 0.5f;
   private const float MaxInteractDistance = 24f;
   private const float PortalCooldownSeconds = 0.35f;
   private const float MinCooldownValue = 0f;
-  private const string DefaultNpcKey = "mom";
-  private const string DefaultNpcName = "Anne";
-  private const string DefaultNpcSpritePath = "Assets/Sprites/Npc/mom.png";
+  private int _nextNpcEntityId = 100;
 
   private sealed class WorldInstance
   {
@@ -72,21 +67,13 @@ public sealed class PlaySession
   {
     _worlds.Clear();
     _portalStates.Clear();
+    _nextNpcEntityId = 100;
 
     WorldInstance startWorld = GetOrCreateWorld(initialMapPath);
     _activeWorldKey = startWorld.MapKey;
 
     Player localPlayer = new Player(_localPlayerId, DefaultPlayerStartX, DefaultPlayerStartY);
     startWorld.Entities.Add(localPlayer);
-
-    startWorld.Entities.Add(new Npc(
-      id: DefaultNpcId,
-      npcKey: DefaultNpcKey,
-      name: DefaultNpcName,
-      x: DefaultNpcStartX,
-      y: DefaultNpcStartY,
-      spritePath: DefaultNpcSpritePath,
-      dialogueProvider: _dialogueProvider));
   }
 
   public void Update(float deltaTime, IActionInput? actions)
@@ -318,7 +305,32 @@ public sealed class PlaySession
     };
 
     _worlds[mapKey] = created;
+    SpawnNpcsForWorld(created);
     return created;
+  }
+
+  private void SpawnNpcsForWorld(WorldInstance world)
+  {
+    foreach (MapNpcSpawn spawn in world.Map.NpcSpawns)
+    {
+      FacingDirection facing = Enum.TryParse<FacingDirection>(spawn.Facing, ignoreCase: true, out FacingDirection parsedFacing)
+        ? parsedFacing
+        : FacingDirection.Down;
+      ColliderProfile profile = Enum.TryParse<ColliderProfile>(spawn.ColliderProfile, ignoreCase: true, out ColliderProfile parsedProfile)
+        ? parsedProfile
+        : ColliderProfile.Adult;
+      world.Entities.Add(new Npc(
+        id: _nextNpcEntityId++,
+        npcKey: spawn.NpcKey,
+        name: spawn.DisplayName,
+        x: spawn.X,
+        y: spawn.Y,
+        spritePath: spawn.SpritePath,
+        dialogueProvider: _dialogueProvider,
+        baseSpeed: spawn.Speed,
+        initialFacingDirection: facing,
+        colliderProfile: profile));
+    }
   }
 
   private PortalState GetOrCreatePortalState(int entityId)

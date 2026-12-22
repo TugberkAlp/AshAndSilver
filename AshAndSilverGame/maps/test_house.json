@@ -67,6 +67,60 @@
          "y":0
         }, 
         {
+         "draworder":"topdown",
+         "id":9,
+         "name":"npcs",
+         "objects":[
+                {
+                 "height":0,
+                 "id":17,
+                 "name":"",
+                 "point":true,
+                 "properties":[
+                        {
+                         "name":"colliderProfile",
+                         "type":"string",
+                         "value":"Adult"
+                        }, 
+                        {
+                         "name":"displayName",
+                         "type":"string",
+                         "value":"Anne"
+                        }, 
+                        {
+                         "name":"facing",
+                         "type":"string",
+                         "value":"Down"
+                        }, 
+                        {
+                         "name":"npcKey",
+                         "type":"string",
+                         "value":"mom"
+                        }, 
+                        {
+                         "name":"speed",
+                         "type":"float",
+                         "value":0
+                        }, 
+                        {
+                         "name":"sprite",
+                         "type":"string",
+                         "value":"Assets\/Sprites\/Npc\/mom.png"
+                        }],
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":0,
+                 "x":80,
+                 "y":48
+                }],
+         "opacity":1,
+         "type":"objectgroup",
+         "visible":true,
+         "x":0,
+         "y":0
+        }, 
+        {
          "data":[7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
             7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7,
             7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7,
@@ -98,8 +152,8 @@
          "x":0,
          "y":0
         }],
- "nextlayerid":9,
- "nextobjectid":17,
+ "nextlayerid":10,
+ "nextobjectid":18,
  "orientation":"orthogonal",
  "renderorder":"right-down",
  "tiledversion":"1.11.2",
