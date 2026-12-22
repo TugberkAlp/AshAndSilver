@@ -17,6 +17,22 @@
           "nextLineId": null
         }
       ]
+    },
+    "dad": {
+      "npcKey": "dad",
+      "startLineId": "line_1",
+      "lines": [
+        {
+          "id": "line_1",
+          "text": "Evlat, güzel uyudun mu?",
+          "nextLineId": "line_2"
+        },
+        {
+          "id": "line_2",
+          "text": "Nasılsın?",
+          "nextLineId": null
+        }
+      ]
     }
   }
 }

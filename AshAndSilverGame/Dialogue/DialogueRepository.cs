@@ -5,7 +5,7 @@ namespace AshAndSilverGame.Dialogue;
 
 public sealed record DialogueLine(
   string Id,
-  string SpeakerName,
+  string? SpeakerName,
   string Text,
   string? NextLineId = null);
 
@@ -19,7 +19,6 @@ public interface IDialogueProvider
   DialogueSet? GetDialogueForNpc(string npcKey);
   IReadOnlyList<string> GetLinesForNpc(string npcKey);
 }
-
 
 public sealed class JsonDialogueProvider : IDialogueProvider
 {
@@ -91,7 +90,9 @@ public sealed class JsonDialogueProvider : IDialogueProvider
   {
     return new JsonSerializerOptions
     {
-      PropertyNameCaseInsensitive = true
+      PropertyNameCaseInsensitive = true,
+      ReadCommentHandling = JsonCommentHandling.Skip,
+      AllowTrailingCommas = true
     };
   }
 
@@ -121,9 +122,13 @@ public sealed class JsonDialogueProvider : IDialogueProvider
             continue;
           }
 
+          string? normalizedSpeaker = string.IsNullOrWhiteSpace(lineDto.SpeakerName)
+            ? null
+            : lineDto.SpeakerName.Trim();
+
           linesById[lineDto.Id] = new DialogueLine(
             Id: lineDto.Id,
-            SpeakerName: lineDto.SpeakerName ?? string.Empty,
+            SpeakerName: normalizedSpeaker,
             Text: lineDto.Text ?? string.Empty,
             NextLineId: lineDto.NextLineId);
         }

@@ -20,7 +20,8 @@ public sealed class DialogueBoxRenderer
   private const int TextScale = 2;
   private const int GlyphBaseWidth = 6;
   private const int TextPaddingX = 24;
-  private const int TextPaddingTop = 30;
+  private const int TextPaddingTopWithNameplate = 30;
+  private const int TextPaddingTopWithoutNameplate = 18;
   private const int ArrowPixelSize = 2;
   private const int ArrowMarginRight = 18;
   private const int ArrowMarginBottom = 16;
@@ -56,28 +57,34 @@ public sealed class DialogueBoxRenderer
       PanelBackground,
       InnerSubtleTrim);
 
-    int speakerWidth = session.SpeakerName.Length * GlyphBaseWidth * TextScale;
-    int nameWidth = Math.Max(NameplateMinWidth, speakerWidth + (NameplatePaddingX * 2));
-    int nameX = boxX + NameplateOffsetX;
-    int nameY = boxY - NameplateOverlapY;
+    string speakerName = session.SpeakerName.Trim();
+    bool hasSpeaker = !string.IsNullOrEmpty(speakerName);
 
-    DrawBorderedPanel(
-      window,
-      nameX,
-      nameY,
-      nameWidth,
-      NameplateHeight,
-      OuterSilverBorder,
-      NameplateBackground,
-      InnerSubtleTrim);
+    if (hasSpeaker)
+    {
+      int speakerWidth = speakerName.Length * GlyphBaseWidth * TextScale;
+      int nameWidth = Math.Max(NameplateMinWidth, speakerWidth + (NameplatePaddingX * 2));
+      int nameX = boxX + NameplateOffsetX;
+      int nameY = boxY - NameplateOverlapY;
 
-    int speakerTextX = nameX + Math.Max(10, (nameWidth - speakerWidth) / 2);
-    int speakerTextY = nameY + Math.Max(5, (NameplateHeight - (7 * TextScale)) / 2);
-    window.QueueText(session.SpeakerName, speakerTextX, speakerTextY, SpeakerTextColor, TextScale);
+      DrawBorderedPanel(
+        window,
+        nameX,
+        nameY,
+        nameWidth,
+        NameplateHeight,
+        OuterSilverBorder,
+        NameplateBackground,
+        InnerSubtleTrim);
+
+      int speakerTextX = nameX + Math.Max(10, (nameWidth - speakerWidth) / 2);
+      int speakerTextY = nameY + Math.Max(5, (NameplateHeight - (7 * TextScale)) / 2);
+      window.QueueText(speakerName, speakerTextX, speakerTextY, SpeakerTextColor, TextScale);
+    }
 
     int arrowAreaReserve = (ArrowPixelSize * 5) + ArrowMarginRight;
     int textAreaX = boxX + TextPaddingX;
-    int textAreaY = boxY + TextPaddingTop;
+    int textAreaY = boxY + (hasSpeaker ? TextPaddingTopWithNameplate : TextPaddingTopWithoutNameplate);
     int textMaxWidth = Math.Max(32, boxWidth - (TextPaddingX * 2) - arrowAreaReserve);
     string wrappedText = WrapText(session.VisibleText, textMaxWidth, TextScale);
     window.QueueText(wrappedText, textAreaX, textAreaY, DialogueTextColor, TextScale);

@@ -17,12 +17,15 @@ public sealed class DialogueSession
 
   private IReadOnlyDictionary<string, DialogueLine>? _linesById;
   private DialogueLine? _currentLine;
+  private string _fallbackSpeakerName = string.Empty;
   private float _revealProgress;
   private string _lastLoggedSnapshot = string.Empty;
 
   public bool IsActive => _currentLine != null;
   public bool IsCurrentLineComplete { get; private set; }
-  public string SpeakerName => _currentLine?.SpeakerName ?? string.Empty;
+  public string SpeakerName => string.IsNullOrWhiteSpace(_currentLine?.SpeakerName)
+    ? _fallbackSpeakerName
+    : _currentLine.SpeakerName;
 
   public string VisibleText
   {
@@ -69,6 +72,9 @@ public sealed class DialogueSession
       return;
     }
 
+    _fallbackSpeakerName = string.IsNullOrWhiteSpace(targetNpc.Name)
+      ? targetNpc.NpcKey
+      : targetNpc.Name;
     _linesById = set.LinesById;
     _visitedLineIds.Clear();
     _lastLoggedSnapshot = string.Empty;
@@ -153,6 +159,7 @@ public sealed class DialogueSession
   {
     _currentLine = null;
     _linesById = null;
+    _fallbackSpeakerName = string.Empty;
     _visitedLineIds.Clear();
     _revealProgress = StartCharIndex;
     IsCurrentLineComplete = false;

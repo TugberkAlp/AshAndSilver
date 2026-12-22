@@ -125,9 +125,63 @@
          "width":32,
          "x":0,
          "y":0
+        }, 
+        {
+         "draworder":"topdown",
+         "id":4,
+         "name":"npcs",
+         "objects":[
+                {
+                 "height":0,
+                 "id":3,
+                 "name":"",
+                 "point":true,
+                 "properties":[
+                        {
+                         "name":"ColliderProfile",
+                         "type":"string",
+                         "value":"Adult"
+                        }, 
+                        {
+                         "name":"displayName",
+                         "type":"string",
+                         "value":"Baba"
+                        }, 
+                        {
+                         "name":"facing",
+                         "type":"string",
+                         "value":"Down"
+                        }, 
+                        {
+                         "name":"npcKey",
+                         "type":"string",
+                         "value":"dad"
+                        }, 
+                        {
+                         "name":"speed",
+                         "type":"float",
+                         "value":0
+                        }, 
+                        {
+                         "name":"sprite",
+                         "type":"string",
+                         "value":"Assets\/Sprites\/Npc\/dad.png"
+                        }],
+                 "rotation":0,
+                 "type":"",
+                 "visible":true,
+                 "width":0,
+                 "x":336,
+                 "y":240
+                }],
+         "opacity":1,
+         "type":"objectgroup",
+         "visible":true,
+         "x":0,
+         "y":0
         }],
- "nextlayerid":4,
- "nextobjectid":3,
+ "nextlayerid":5,
+ "nextobjectid":4,
  "orientation":"orthogonal",
  "renderorder":"right-down",
  "tiledversion":"1.11.2",
@@ -150,7 +204,7 @@
          "tiles":[
                 {
                  "id":0,
-                 "image":"..\/..\/..\/house.png",
+                 "image":"..\/Assets\/Maps\/house.png",
                  "imageheight":105,
                  "imagewidth":76
                 }],
