@@ -69,6 +69,15 @@ public class AshAndSilver : GameEngine
 
     _currentState.Update(deltaTime, _window.Actions, _window.Input);
     _coopCoordinator?.Update(deltaTime);
+    if (ReferenceEquals(_currentState, _gameState) &&
+        _startMode == GameStartMode.ClientCoop &&
+        _coopCoordinator?.AssignedLocalPlayerId is int clientPlayerId)
+    {
+      _playSession.SetFocusPlayerId(clientPlayerId);
+
+      (float moveX, float moveY) = ReadMovementVector(_window.Actions, _window.Input);
+      _coopCoordinator.SendLocalInput(moveX, moveY, hostPeerId: 1);
+    }
 
     if (ReferenceEquals(_currentState, _gameState))
     {
@@ -92,6 +101,7 @@ public class AshAndSilver : GameEngine
     DisposeCoopSession();
 
     _startMode = mode;
+    _gameState.SkipLocalWorldSimulation = mode == GameStartMode.ClientCoop;
     _playSession.Initialize(InitialMapPath);
 
     if (mode != GameStartMode.SinglePlayer)
@@ -112,6 +122,8 @@ public class AshAndSilver : GameEngine
   {
     _coopCoordinator?.Dispose();
     _coopCoordinator = null;
+    _gameState.SkipLocalWorldSimulation = false;
+    _playSession.SetFocusPlayerId(LocalPlayerId);
   }
 
   private void UpdateCamera()
@@ -135,6 +147,22 @@ public class AshAndSilver : GameEngine
       mapWorldWidth,
       mapWorldHeight,
       RenderScale);
+  }
+
+  private static (float MoveX, float MoveY) ReadMovementVector(IActionInput? actions, IGameInput? input)
+  {
+    float x = 0f;
+    float y = 0f;
+
+    if (actions != null)
+    {
+      if (actions.IsActionDown(GameAction.MoveLeft)) x -= 1f;
+      if (actions.IsActionDown(GameAction.MoveRight)) x += 1f;
+      if (actions.IsActionDown(GameAction.MoveUp)) y -= 1f;
+      if (actions.IsActionDown(GameAction.MoveDown)) y += 1f;
+    }
+
+    return (Math.Clamp(x, -1f, 1f), Math.Clamp(y, -1f, 1f));
   }
 
   protected override void Render()

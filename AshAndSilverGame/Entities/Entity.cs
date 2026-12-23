@@ -214,11 +214,43 @@ public abstract class Entity
     ApplyMovement(moveX, moveY, deltaTime);
   }
 
-  public void SetNetworkPose(float x, float y, FacingDirection facing, bool isMoving)
+  public void SetNetworkPose(
+    float x,
+    float y,
+    FacingDirection facing,
+    bool isMoving,
+    float deltaTime = 0f)
   {
+    float prevX = X;
+    float prevY = Y;
+
     X = x;
     Y = y;
     Direction = facing;
     IsMoving = isMoving;
+
+    if (!isMoving)
+    {
+      _animationTimer = InitialAnimationTimer;
+      UpdateIdleAnimation(deltaTime);
+      return;
+    }
+
+    ResetBreathState();
+
+    float movedDistance = MathF.Sqrt(((X - prevX) * (X - prevX)) + ((Y - prevY) * (Y - prevY)));
+    if (movedDistance > MinVectorLength)
+    {
+      _animationTimer += movedDistance;
+      while (_animationTimer >= StrideDistance)
+      {
+        _animationTimer -= StrideDistance;
+        AnimationFrame = (AnimationFrame + 1) % _frameCount;
+      }
+    }
+    else if (deltaTime > 0f)
+    {
+      UpdateWalkAnimation(deltaTime);
+    }
   }
 }

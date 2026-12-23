@@ -16,6 +16,7 @@ public sealed class GameState : IGameState
   public PlaySession PlaySession { get; }
   public DialogueSession DialogueSession { get; }
   public PauseMenuSession PauseMenuSession { get; }
+  public bool SkipLocalWorldSimulation{ get; set; }
 
   public GameState(
     PlaySession playSession,
@@ -43,7 +44,7 @@ public sealed class GameState : IGameState
     DialogueSession.Update(deltaTime);
     HandleInteractInput(actions);
 
-    if (!DialogueSession.IsActive)
+    if (!DialogueSession.IsActive && !SkipLocalWorldSimulation)
     {
       PlaySession.Update(deltaTime, actions);
     }

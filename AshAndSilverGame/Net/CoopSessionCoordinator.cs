@@ -20,6 +20,7 @@ public sealed class CoopSessionCoordinator : IDisposable
   private uint _currentTick;
   private uint _inputSequence;
   private int _nextPlayerId = 2; // 1 numaralı ID Host'un yerel oyuncusuna ayrılır.
+  private float _lastDeltaTime;
 
   public int? AssignedLocalPlayerId { get; private set; }
   public NetPeerRole Role => _transport.Role;
@@ -75,6 +76,7 @@ public sealed class CoopSessionCoordinator : IDisposable
       return;
     }
 
+    _lastDeltaTime = deltaTime;
     ProcessIncomingPackets(deltaTime);
 
     if (Role == NetPeerRole.Host)
@@ -120,7 +122,7 @@ public sealed class CoopSessionCoordinator : IDisposable
 
           // Yeni katılan oyuncuyu Host dünyasında hemen oluştur.
           // Şimdilik Host'un başlangıç haritasına ve varsayılan bir konuma bırakıyoruz.
-          _playSession.SpawnOrUpdatePlayer(assignedId, "test_house", 100f, 100f);
+          _playSession.SpawnOrUpdatePlayer(assignedId, "test_house", 128f, 100f);
 
           var accepted = new JoinAcceptedMessage(
             AssignedPlayerId: assignedId,
@@ -168,6 +170,7 @@ public sealed class CoopSessionCoordinator : IDisposable
           if (msg != null && msg.ProtocolVersion == NetProtocol.CurrentVersion)
           {
             AssignedLocalPlayerId = msg.AssignedPlayerId;
+            _playSession.SetFocusPlayerId(msg.AssignedPlayerId);
           }
           break;
         }
@@ -177,7 +180,7 @@ public sealed class CoopSessionCoordinator : IDisposable
           WorldSnapshotMessage? snapshot = NetPacketCodec.Deserialize<WorldSnapshotMessage>(packet.PayloadJson);
           if (snapshot != null)
           {
-            _playSession.ApplyRemotePlayerSnapshots(snapshot.Players);
+            _playSession.ApplyRemotePlayerSnapshots(snapshot.Players, deltaTime: _lastDeltaTime);
           }
           break;
         }

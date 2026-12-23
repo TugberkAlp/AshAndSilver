@@ -20,6 +20,7 @@ public sealed class PlaySession
   private const float PortalCooldownSeconds = 0.35f;
   private const float MinCooldownValue = 0f;
   private int _nextNpcEntityId = 100;
+  private int _focusPlayerId;
 
   public sealed record PlayerSnapshot(
     int PlayerId,
@@ -373,10 +374,8 @@ public sealed class PlaySession
 
   private Player? FindLocalPlayer()
   {
-    return _worlds.Values
-      .SelectMany(w => w.Entities)
-      .OfType<Player>()
-      .FirstOrDefault(p => p.Id == _localPlayerId);
+    int targetId = _focusPlayerId > 0 ? _focusPlayerId : _localPlayerId;
+    return FindPlayerById(targetId) ?? FindPlayerById(_localPlayerId);
   }
 
   private static Npc? FindNearestInteractableNpc(WorldInstance world, Player player)
@@ -453,7 +452,7 @@ public sealed class PlaySession
     return snapshots;
   }
 
-  public void ApplyRemotePlayerSnapshots(IEnumerable<PlayerSnapshot> snapshots, bool syncActiveWorldToLocal = true)
+  public void ApplyRemotePlayerSnapshots(IEnumerable<PlayerSnapshot> snapshots, bool syncActiveWorldToLocal = true, float deltaTime = 0f)
   {
     ArgumentNullException.ThrowIfNull(snapshots);
 
@@ -468,13 +467,14 @@ public sealed class PlaySession
       }
 
       Player player = EnsurePlayerInWorld(snapshot.PlayerId, targetWorld, snapshot.X, snapshot.Y);
-      player.SetNetworkPose(snapshot.X, snapshot.Y, snapshot.Facing, snapshot.isMoving);
+      player.SetNetworkPose(snapshot.X, snapshot.Y, snapshot.Facing, snapshot.isMoving, deltaTime);
     }
     foreach (WorldInstance world in _worlds.Values)
     {
       world.Entities.RemoveAll(entity =>
         entity is Player player &&
         player.Id != _localPlayerId &&
+        player.Id != _focusPlayerId &&
         !seenPlayerIds.Contains(player.Id));
     }
 
@@ -581,5 +581,10 @@ public sealed class PlaySession
     }
 
     EnsurePlayerInWorld(playerId, targetWorld, x, y);
+  }
+
+  public void SetFocusPlayerId(int playerId)
+  {
+    _focusPlayerId = playerId;
   }
 }
