@@ -574,7 +574,7 @@ public sealed class PlaySession
 
   public void SpawnOrUpdatePlayer(int playerId, string mapKey, float x, float y)
   {
-    WorldInstance? targetWorld = FindWorldByKey(mapKey);
+    WorldInstance? targetWorld = FindWorldByKey(mapKey) ?? GetActiveWorld();
     if (targetWorld == null)
     {
       return;
