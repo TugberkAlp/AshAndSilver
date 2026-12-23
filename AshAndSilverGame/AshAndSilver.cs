@@ -96,12 +96,10 @@ public class AshAndSilver : GameEngine
 
     if (mode != GameStartMode.SinglePlayer)
     {
-      // Şimdilik yerel loopback iskeleti; sonraki adımda Steamworks
-      var hub = new LocalLoopbackHub();
       NetPeerRole role = mode == GameStartMode.HostCoop ? NetPeerRole.Host : NetPeerRole.Client;
       int peerId = role == NetPeerRole.Host ? 1 : 2;
 
-      INetTransport transport = new LoopbackTransport(hub, peerId, role);
+      INetTransport transport = new TcpNetTransport(peerId, role);
       _coopCoordinator = new CoopSessionCoordinator(transport, _playSession);
       _coopCoordinator.Start(role == NetPeerRole.Host ? "Host" : "Client", hostPeerId: 1);
     }
