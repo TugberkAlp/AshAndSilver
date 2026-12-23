@@ -1,4 +1,5 @@
 using AshAndSilver.World;
+using AshAndSilverGame.Net;
 using AshAndSilverGame.Rendering;
 using AshAndSilverGame.UI;
 using RelixEngine;
@@ -8,17 +9,20 @@ namespace AshAndSilverGame.States;
 public sealed class MenuState : IGameState
 {
   private const string TitleText = "ASH AND SILVER";
-  private const string StartButtonLabel = "OYUNA BAŞLA";
+  private const string SinglePlayerLabel = "OYUNA BAŞLA";
+  private const string HostCoopLabel = "ODA KUR (HOST)";
+  private const string JoinCoopLabel = "KATIL (JOIN)";
 
   private const int TitleScale = 4;
   private const int ButtonScale = 2;
   private const int GlyphBaseWidth = 6;
   private const int GlyphBaseHeight = 7;
 
-  private const int ButtonWidth = 240;
+  private const int ButtonWidth = 280;
   private const int ButtonHeight = 48;
-  private const int ButtonOffsetY = 24;
-  private const int TitleOffsetY = -72;
+  private const int ButtonSpacing = 14;
+  private const int FirstButtonOffsetY = 8;
+  private const int TitleOffsetY = -88;
   private const int BorderThickness = 2;
 
   private static readonly EngineColor BackgroundTint = new(16, 20, 28, 255);
@@ -29,22 +33,32 @@ public sealed class MenuState : IGameState
   private static readonly EngineColor ButtonHoverBorder = new(220, 230, 248, 255);
   private static readonly EngineColor ButtonTextColor = new(240, 245, 255, 255);
 
-  private readonly Action _onStartGame;
+  private readonly Action<GameStartMode> _onStartGame;
   private readonly IGameInput? _input;
-  private readonly MenuButton _startButton;
+  private readonly MenuButton[] _buttons;
   private bool _wasConfirmDown;
 
-  public MenuState(Action onStartGame, IGameInput? input = null)
+  public MenuState(Action<GameStartMode> onStartGame, IGameInput? input = null)
   {
     _onStartGame = onStartGame ?? throw new ArgumentNullException(nameof(onStartGame));
     _input = input;
-    _startButton = new MenuButton(StartButtonLabel, 0, 0, ButtonWidth, ButtonHeight, _onStartGame);
+
+    _buttons =
+    [
+      new MenuButton(SinglePlayerLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.SinglePlayer)),
+      new MenuButton(HostCoopLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.HostCoop)),
+      new MenuButton(JoinCoopLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.ClientCoop))
+    ];
   }
 
   public void Update(float deltaTime, IActionInput? actions, IGameInput? input = null)
   {
     IGameInput? activeInput = input ?? _input;
-    _startButton.Update(activeInput);
+
+    foreach (MenuButton button in _buttons)
+    {
+      button.Update(activeInput);
+    }
 
     if (actions == null)
     {
@@ -58,7 +72,7 @@ public sealed class MenuState : IGameState
 
     if (confirmJustPressed)
     {
-      _onStartGame.Invoke();
+      _onStartGame(GameStartMode.SinglePlayer);
     }
   }
 
@@ -80,30 +94,34 @@ public sealed class MenuState : IGameState
     int titleY = centerY + TitleOffsetY;
     window.QueueText(TitleText, titleX, titleY, TitleColor, TitleScale);
 
-    _startButton.X = centerX - (ButtonWidth / 2);
-    _startButton.Y = centerY + ButtonOffsetY;
+    int startY = centerY + FirstButtonOffsetY;
+    for (int i = 0; i < _buttons.Length; i++)
+    {
+      MenuButton button = _buttons[i];
+      button.X = centerX - (ButtonWidth / 2);
+      button.Y = startY + (i * (ButtonHeight + ButtonSpacing));
+      RenderButton(window, button);
+    }
+  }
 
-    EngineColor fillColor = _startButton.IsHovered ? ButtonHoverFill : ButtonNormalFill;
-    EngineColor borderColor = _startButton.IsHovered ? ButtonHoverBorder : ButtonNormalBorder;
+  private static void RenderButton(IGameWindow window, MenuButton button)
+  {
+    EngineColor fillColor = button.IsHovered ? ButtonHoverFill : ButtonNormalFill;
+    EngineColor borderColor = button.IsHovered ? ButtonHoverBorder : ButtonNormalBorder;
+
+    window.QueueRectangle(button.X, button.Y, button.Width, button.Height, borderColor);
 
     window.QueueRectangle(
-      _startButton.X,
-      _startButton.Y,
-      _startButton.Width,
-      _startButton.Height,
-      borderColor);
-
-    window.QueueRectangle(
-      _startButton.X + BorderThickness,
-      _startButton.Y + BorderThickness,
-      _startButton.Width - (BorderThickness * 2),
-      _startButton.Height - (BorderThickness * 2),
+      button.X + BorderThickness,
+      button.Y + BorderThickness,
+      button.Width - (BorderThickness * 2),
+      button.Height - (BorderThickness * 2),
       fillColor);
 
-    int labelWidth = _startButton.Label.Length * GlyphBaseWidth * ButtonScale;
+    int labelWidth = button.Label.Length * GlyphBaseWidth * ButtonScale;
     int labelHeight = GlyphBaseHeight * ButtonScale;
-    int labelX = _startButton.X + ((_startButton.Width - labelWidth) / 2);
-    int labelY = _startButton.Y + ((_startButton.Height - labelHeight) / 2);
-    window.QueueText(_startButton.Label, labelX, labelY, ButtonTextColor, ButtonScale);
+    int labelX = button.X + ((button.Width - labelWidth) / 2);
+    int labelY = button.Y + ((button.Height - labelHeight) / 2);
+    window.QueueText(button.Label, labelX, labelY, ButtonTextColor, ButtonScale);
   }
 }

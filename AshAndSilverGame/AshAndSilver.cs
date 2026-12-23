@@ -4,6 +4,7 @@ using AshAndSilverGame.Net;
 using AshAndSilverGame.Rendering;
 using AshAndSilverGame.Sessions;
 using AshAndSilverGame.States;
+using Microsoft.Xna.Framework;
 using RelixEngine;
 
 namespace AshAndSilverGame;
@@ -28,6 +29,8 @@ public class AshAndSilver : GameEngine
   private readonly PauseMenuSession _pauseMenuSession;
   private readonly GameState _gameState;
   private readonly MenuState _menuState;
+  private CoopSessionCoordinator? _coopCoordinator;
+  private GameStartMode _startMode = GameStartMode.SinglePlayer;
 
   private IGameState _currentState;
 
@@ -63,13 +66,15 @@ public class AshAndSilver : GameEngine
   protected override void Update(float deltaTime)
   {
     base.Update(deltaTime);
-    
+
     _currentState.Update(deltaTime, _window.Actions, _window.Input);
-    
-    if(ReferenceEquals(_currentState, _gameState))
+    _coopCoordinator?.Update(deltaTime);
+
+    if (ReferenceEquals(_currentState, _gameState))
     {
-      if(_pauseMenuSession.ShouldExitToMenu)
+      if (_pauseMenuSession.ShouldExitToMenu)
       {
+        _startMode = GameStartMode.SinglePlayer;
         _pauseMenuSession.ResetExitRequest();
         _currentState = _menuState;
         return;
@@ -80,9 +85,35 @@ public class AshAndSilver : GameEngine
 
   private void StartGame()
   {
+    StartGame(GameStartMode.SinglePlayer);
+  }
+  private void StartGame(GameStartMode mode)
+  {
+    DisposeCoopSession();
+
+    _startMode = mode;
     _playSession.Initialize(InitialMapPath);
+
+    if (mode != GameStartMode.SinglePlayer)
+    {
+      // Şimdilik yerel loopback iskeleti; sonraki adımda Steamworks
+      var hub = new LocalLoopbackHub();
+      NetPeerRole role = mode == GameStartMode.HostCoop ? NetPeerRole.Host : NetPeerRole.Client;
+      int peerId = role == NetPeerRole.Host ? 1 : 2;
+
+      INetTransport transport = new LoopbackTransport(hub, peerId, role);
+      _coopCoordinator = new CoopSessionCoordinator(transport, _playSession);
+      _coopCoordinator.Start(role == NetPeerRole.Host ? "Host" : "Client", hostPeerId: 1);
+    }
+
     UpdateCamera();
     _currentState = _gameState;
+  }
+
+  private void DisposeCoopSession()
+  {
+    _coopCoordinator?.Dispose();
+    _coopCoordinator = null;
   }
 
   private void UpdateCamera()
@@ -119,5 +150,34 @@ public class AshAndSilver : GameEngine
       _dialogueBoxRenderer,
       _camera,
       RenderScale);
+
+    // debug hud
+    if (!ReferenceEquals(_currentState, _menuState))
+    {
+      string hudText = BuildNetHudText();
+      _window.QueueRectangle(8, 8, hudText.Length * 6 * 2 + 12, 24, new EngineColor(12, 16, 24, 210));
+      _window.QueueText(hudText, 14, 13, new EngineColor(235, 242, 255, 255), 2);
+    }
+  }
+  private string BuildNetHudText()
+  {
+    string modeLabel = _startMode switch
+    {
+      GameStartMode.HostCoop => "HOST",
+      GameStartMode.ClientCoop => "CLIENT",
+      _ => "SOLO"
+    };
+
+    if (_coopCoordinator == null)
+    {
+      return $"MODE {modeLabel} - NET OFF";
+    }
+
+    string peerInfo = _coopCoordinator.AssignedLocalPlayerId is int id
+      ? $"PID {id}"
+      : "PID -";
+
+    string status = _coopCoordinator.IsConnected ? "CONNECTED" : "DISCONNECTED";
+    return $"MODE {modeLabel} - {status} - {peerInfo}";
   }
 }
