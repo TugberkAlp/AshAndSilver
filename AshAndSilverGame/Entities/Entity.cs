@@ -208,4 +208,17 @@ public abstract class Entity
     ColliderWidth = customWidth ?? defaultWidth;
     ColliderHeight = customHeight ?? defaultHeight;
   }
+
+  public void ApplyNetworkMovement(float moveX, float moveY, float deltaTime)
+  {
+    ApplyMovement(moveX, moveY, deltaTime);
+  }
+
+  public void SetNetworkPose(float x, float y, FacingDirection facing, bool isMoving)
+  {
+    X = x;
+    Y = y;
+    Direction = facing;
+    IsMoving = isMoving;
+  }
 }

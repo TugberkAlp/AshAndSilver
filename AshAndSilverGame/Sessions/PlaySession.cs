@@ -21,6 +21,18 @@ public sealed class PlaySession
   private const float MinCooldownValue = 0f;
   private int _nextNpcEntityId = 100;
 
+  public sealed record PlayerSnapshot(
+    int PlayerId,
+    string MapKey,
+    float X,
+    float Y,
+    FacingDirection Facing,
+    bool isMoving);
+  public sealed record PlayerInputFrame(
+    int PlayerId,
+    float MoveX,
+    float MoveY,
+    uint Sequence);
   private sealed class WorldInstance
   {
     public required string MapKey { get; init; }
@@ -419,5 +431,155 @@ public sealed class PlaySession
   {
     string normalized = mapPath.Replace('\\', '/').Trim();
     return Path.ChangeExtension(normalized, null)?.ToLowerInvariant() ?? normalized.ToLowerInvariant();
+  }
+
+  public IReadOnlyList<PlayerSnapshot> ExportPlayerSnapshots()
+  {
+    var snapshots = new List<PlayerSnapshot>();
+    foreach (WorldInstance world in _worlds.Values)
+    {
+      foreach (Player player in world.Entities.OfType<Player>())
+      {
+        snapshots.Add(new PlayerSnapshot(
+          PlayerId: player.Id,
+          MapKey: world.MapKey,
+          X: player.X,
+          Y: player.Y,
+          Facing: player.Direction,
+          isMoving: player.IsMoving));
+      }
+    }
+
+    return snapshots;
+  }
+
+  public void ApplyRemotePlayerSnapshots(IEnumerable<PlayerSnapshot> snapshots, bool syncActiveWorldToLocal = true)
+  {
+    ArgumentNullException.ThrowIfNull(snapshots);
+
+    var seenPlayerIds = new HashSet<int>();
+    foreach (PlayerSnapshot snapshot in snapshots)
+    {
+      seenPlayerIds.Add(snapshot.PlayerId);
+      WorldInstance? targetWorld = FindWorldByKey(snapshot.MapKey);
+      if (targetWorld == null)
+      {
+        continue;
+      }
+
+      Player player = EnsurePlayerInWorld(snapshot.PlayerId, targetWorld, snapshot.X, snapshot.Y);
+      player.SetNetworkPose(snapshot.X, snapshot.Y, snapshot.Facing, snapshot.isMoving);
+    }
+    foreach (WorldInstance world in _worlds.Values)
+    {
+      world.Entities.RemoveAll(entity =>
+        entity is Player player &&
+        player.Id != _localPlayerId &&
+        !seenPlayerIds.Contains(player.Id));
+    }
+
+    if (syncActiveWorldToLocal)
+    {
+      SyncActiveWorldToLocalPlayer();
+    }
+  }
+  public void ApplyPlayerInputFrame(PlayerInputFrame frame, float deltaTime)
+  {
+    Player? player = FindPlayerById(frame.PlayerId);
+    WorldInstance? world = player != null ? FindWorldOfEntity(player) : null;
+    if (player == null || world == null)
+    {
+      return;
+    }
+
+    float prevX = player.X;
+    float prevY = player.Y;
+
+    float length = MathF.Sqrt((frame.MoveX * frame.MoveX) + (frame.MoveY * frame.MoveY));
+    float normX = length > 1f ? frame.MoveX / length : frame.MoveX;
+    float normY = length > 1f ? frame.MoveY / length : frame.MoveY;
+
+    player.ApplyNetworkMovement(normX, normY, deltaTime);
+
+    float resolvedX = prevX;
+    float resolvedY = prevY;
+    float deltaX = player.X - prevX;
+    float deltaY = player.Y - prevY;
+
+    IEnumerable<WorldRect> obstacles = GetObstacleColliders(world, player);
+    world.CollisionChecker.MoveWithSlide(
+      ref resolvedX,
+      ref resolvedY,
+      player.ColliderWidth,
+      player.ColliderHeight,
+      deltaX,
+      deltaY,
+      obstacles);
+
+    player.X = resolvedX;
+    player.Y = resolvedY;
+    TryPortalEntity(world, player);
+  }
+
+  public bool RemovePlayer(int playerId)
+  {
+    bool removed = false;
+    foreach (WorldInstance world in _worlds.Values)
+    {
+      removed |= world.Entities.RemoveAll(e => e is Player p && p.Id == playerId) > 0;
+    }
+
+    _portalStates.Remove(playerId);
+    return removed;
+  }
+
+  private Player EnsurePlayerInWorld(int playerId, WorldInstance targetWorld, float x, float y)
+  {
+    Player? existing = FindPlayerById(playerId);
+    if (existing != null)
+    {
+      WorldInstance? currentWorld = FindWorldOfEntity(existing);
+      if (currentWorld != null && !ReferenceEquals(currentWorld, targetWorld))
+      {
+        currentWorld.Entities.Remove(existing);
+        targetWorld.Entities.Add(existing);
+      }
+
+      return existing;
+    }
+
+    var created = new Player(playerId, x, y);
+    targetWorld.Entities.Add(created);
+    return created;
+  }
+
+  private Player? FindPlayerById(int playerId)
+  {
+    return _worlds.Values
+      .SelectMany(w => w.Entities)
+      .OfType<Player>()
+      .FirstOrDefault(p => p.Id == playerId);
+  }
+
+  private WorldInstance? FindWorldByKey(string mapKey)
+  {
+    if (string.IsNullOrWhiteSpace(mapKey))
+    {
+      return null;
+    }
+
+    string normalized = NormalizeMapKey(mapKey);
+    return _worlds.GetValueOrDefault(normalized);
+  }
+
+  public void SpawnOrUpdatePlayer(int playerId, string mapKey, float x, float y)
+  {
+    WorldInstance? targetWorld = FindWorldByKey(mapKey);
+    if (targetWorld == null)
+    {
+      return;
+    }
+
+    EnsurePlayerInWorld(playerId, targetWorld, x, y);
   }
 }
