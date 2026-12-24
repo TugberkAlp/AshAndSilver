@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using AshAndSilverGame.Sessions;
 using static AshAndSilverGame.Sessions.PlaySession;
 
@@ -13,8 +15,57 @@ public enum NetMessageKind
   JoinAccepted = 2,
   InputFrame = 3,
   WorldSnapshot = 4,
-  PlayerLeft = 5
+  PlayerLeft = 5,
+  InteractRequest = 6,
+  DialogueState = 7,
+  DialogueAdvance = 8
 }
+
+/// <summary>
+/// İstemcinin etkileşim (NPC/dünya) talebi.
+/// </summary>
+public sealed record InteractRequestMessage(
+  int PlayerId,
+  uint Sequence,
+  string MapKey,
+  int? TargetEntityId);
+
+/// <summary>
+/// Host tarafından yayınlanan güncel diyalog oturumu durumu.
+/// </summary>
+public sealed record DialogueStateMessage(
+  int SessionId,
+  string NpcKey,
+  int InitiatorPlayerId,
+  int LineIndex,
+  string SpeakerName,
+  string Text,
+  IReadOnlyList<string> Choices,
+  bool IsActive,
+  bool IsReadOnly,
+  string? Notice = null)
+{
+  public static DialogueStateMessage Closed(int sessionId, string npcKey, int initiatorPlayerId, string? notice = null) =>
+    new(
+      SessionId: sessionId,
+      NpcKey: npcKey,
+      InitiatorPlayerId: initiatorPlayerId,
+      LineIndex: -1,
+      SpeakerName: string.Empty,
+      Text: string.Empty,
+      Choices: Array.Empty<string>(),
+      IsActive: false,
+      IsReadOnly: true,
+      Notice: notice);
+}
+
+/// <summary>
+/// İstemcinin diyalog satırı ilerletme veya seçenek belirleme isteği.
+/// </summary>
+public sealed record DialogueAdvanceMessage(
+  int SessionId,
+  int PlayerId,
+  int ChoiceIndex);
 
 /// <summary>
 /// İstemcinin odaya katılma isteği.

@@ -166,6 +166,37 @@ public sealed class DialogueSession
     _lastLoggedSnapshot = string.Empty;
   }
 
+  public void Close()
+  {
+    EndSession();
+  }
+
+  public void ApplyNetworkState(string speakerName, string text, bool isActive)
+  {
+    if (!isActive)
+    {
+      EndSession();
+      return;
+    }
+
+    bool isSameLine = _currentLine != null &&
+                      string.Equals(_currentLine.Text, text, StringComparison.Ordinal) &&
+                      string.Equals(_fallbackSpeakerName, speakerName, StringComparison.Ordinal);
+
+    _linesById = null;
+    _visitedLineIds.Clear();
+    _fallbackSpeakerName = speakerName;
+    _currentLine = new DialogueLine(Id: "net", SpeakerName: speakerName, Text: text, NextLineId: null);
+
+    if (!isSameLine)
+    {
+      _revealProgress = StartCharIndex;
+      IsCurrentLineComplete = string.IsNullOrEmpty(text);
+    }
+
+    LogProgressIfChanged();
+  }
+
   private void LogProgressIfChanged()
   {
     if (!IsActive)
@@ -180,5 +211,16 @@ public sealed class DialogueSession
       _lastLoggedSnapshot = snapshot;
       Console.WriteLine($"[{SpeakerName}] {VisibleText}");
     }
+  }
+  public void CompleteCurrentLine()
+  {
+    if (_currentLine == null || IsCurrentLineComplete)
+    {
+      return;
+    }
+
+    IsCurrentLineComplete = true;
+    _revealProgress = _currentLine.Text.Length;
+    LogProgressIfChanged();
   }
 }

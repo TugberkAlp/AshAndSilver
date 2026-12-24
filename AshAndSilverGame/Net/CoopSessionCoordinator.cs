@@ -1,3 +1,4 @@
+using AshAndSilverGame.Dialogue;
 using AshAndSilverGame.Sessions;
 using static AshAndSilverGame.Sessions.PlaySession;
 
@@ -13,8 +14,10 @@ public sealed class CoopSessionCoordinator : IDisposable
 
   private readonly INetTransport _transport;
   private readonly PlaySession _playSession;
+  private readonly CoopDialogueManager _dialogueManager;
   private readonly float _snapshotInterval;
   private readonly Dictionary<int, int> _peerToPlayerId = new();
+  private readonly Dictionary<int, int> _playerIdToPeerId = new();
 
   private float _snapshotTimer;
   private uint _currentTick;
@@ -25,14 +28,20 @@ public sealed class CoopSessionCoordinator : IDisposable
   public int? AssignedLocalPlayerId { get; private set; }
   public NetPeerRole Role => _transport.Role;
   public bool IsConnected => _transport.IsConnected;
+  public event Action<DialogueStateMessage>? DialogueStateReceived;
+
+  public bool IsLocalPlayerMovementLocked =>
+    AssignedLocalPlayerId.HasValue && _dialogueManager.IsPlayerMovementLocked(AssignedLocalPlayerId.Value);
 
   public CoopSessionCoordinator(
     INetTransport transport,
     PlaySession playSession,
+    CoopDialogueManager dialogueManager,
     float snapshotIntervalSeconds = DefaultSnapshotIntervalSeconds)
   {
     _transport = transport ?? throw new ArgumentNullException(nameof(transport));
     _playSession = playSession ?? throw new ArgumentNullException(nameof(playSession));
+    _dialogueManager = dialogueManager ?? throw new ArgumentNullException(nameof(dialogueManager));
     _snapshotInterval = snapshotIntervalSeconds > 0f
       ? snapshotIntervalSeconds
       : DefaultSnapshotIntervalSeconds;
@@ -67,6 +76,37 @@ public sealed class CoopSessionCoordinator : IDisposable
       Sequence: ++_inputSequence);
 
     _transport.Send(hostPeerId, NetMessageKind.InputFrame, new InputFrameMessage(frame));
+  }
+
+  public void SendInteractRequest(string mapKey, int? targetEntityId = null, int hostPeerId = 1)
+  {
+    if (Role != NetPeerRole.Client || !AssignedLocalPlayerId.HasValue)
+    {
+      return;
+    }
+
+    var request = new InteractRequestMessage(
+      PlayerId: AssignedLocalPlayerId.Value,
+      Sequence: ++_inputSequence,
+      MapKey: mapKey,
+      TargetEntityId: targetEntityId);
+
+    _transport.Send(hostPeerId, NetMessageKind.InteractRequest, request);
+  }
+
+  public void SendDialogueAdvance(int sessionId, int choiceIndex = -1, int hostPeerId = 1)
+  {
+    if (Role != NetPeerRole.Client || !AssignedLocalPlayerId.HasValue)
+    {
+      return;
+    }
+
+    var advance = new DialogueAdvanceMessage(
+      SessionId: sessionId,
+      PlayerId: AssignedLocalPlayerId.Value,
+      ChoiceIndex: choiceIndex);
+
+    _transport.Send(hostPeerId, NetMessageKind.DialogueAdvance, advance);
   }
 
   public void Update(float deltaTime)
@@ -134,9 +174,9 @@ public sealed class CoopSessionCoordinator : IDisposable
 
           int assignedId = _nextPlayerId++;
           _peerToPlayerId[packet.SenderPeerId] = assignedId;
+          _playerIdToPeerId[assignedId] = packet.SenderPeerId;
 
           // Yeni katılan oyuncuyu Host dünyasında hemen oluştur.
-          // Şimdilik Host'un başlangıç haritasına ve varsayılan bir konuma bırakıyoruz.
           _playSession.SpawnOrUpdatePlayer(assignedId, "test_house", 128f, 100f);
 
           var accepted = new JoinAcceptedMessage(
@@ -156,8 +196,51 @@ public sealed class CoopSessionCoordinator : IDisposable
             return;
           }
 
+          if (_dialogueManager.IsPlayerMovementLocked(authoritativePlayerId))
+          {
+            return;
+          }
+
           var safeFrame = msg.Frame with { PlayerId = authoritativePlayerId };
           _playSession.ApplyPlayerInputFrame(safeFrame, deltaTime);
+          break;
+        }
+
+      case NetMessageKind.InteractRequest:
+        {
+          InteractRequestMessage? msg = NetPacketCodec.Deserialize<InteractRequestMessage>(packet.PayloadJson);
+          if (msg == null || !_peerToPlayerId.TryGetValue(packet.SenderPeerId, out int authoritativePlayerId))
+          {
+            return;
+          }
+
+          var safeRequest = msg with { PlayerId = authoritativePlayerId };
+          IReadOnlyList<DialogueStateMessage> states = _dialogueManager.HandleInteractRequest(
+            safeRequest,
+            _playSession,
+            PlaySession.DefaultMaxInteractDistance);
+
+          foreach (DialogueStateMessage state in states)
+          {
+            _transport.Send(packet.SenderPeerId, NetMessageKind.DialogueState, state);
+          }
+          break;
+        }
+
+      case NetMessageKind.DialogueAdvance:
+        {
+          DialogueAdvanceMessage? msg = NetPacketCodec.Deserialize<DialogueAdvanceMessage>(packet.PayloadJson);
+          if (msg == null || !_peerToPlayerId.TryGetValue(packet.SenderPeerId, out int authoritativePlayerId))
+          {
+            return;
+          }
+
+          var safeAdvance = msg with { PlayerId = authoritativePlayerId };
+          DialogueStateMessage? updated = _dialogueManager.HandleAdvance(safeAdvance);
+          if (updated != null)
+          {
+            SendDialogueState(updated);
+          }
           break;
         }
 
@@ -168,6 +251,16 @@ public sealed class CoopSessionCoordinator : IDisposable
           {
             _playSession.RemovePlayer(msg.PlayerId);
             _peerToPlayerId.Remove(packet.SenderPeerId);
+            _playerIdToPeerId.Remove(msg.PlayerId);
+
+            IReadOnlyList<DialogueStateMessage> closedStates =
+              _dialogueManager.ReleasePlayerSessions(msg.PlayerId, notice: "Oyuncu ayrıldı");
+
+            foreach (DialogueStateMessage closed in closedStates)
+            {
+              SendDialogueState(closed);
+            }
+
             BroadcastSnapshot();
           }
           break;
@@ -193,10 +286,17 @@ public sealed class CoopSessionCoordinator : IDisposable
       case NetMessageKind.WorldSnapshot:
         {
           WorldSnapshotMessage? snapshot = NetPacketCodec.Deserialize<WorldSnapshotMessage>(packet.PayloadJson);
-          //if (snapshot != null)
-          //{
-          //  _playSession.ApplyRemotePlayerSnapshots(snapshot.Players, deltaTime: _lastDeltaTime);
-          //}
+          // Snapshot coalescence ProcessIncomingPackets içinde yapılıyor.
+          break;
+        }
+
+      case NetMessageKind.DialogueState:
+        {
+          DialogueStateMessage? state = NetPacketCodec.Deserialize<DialogueStateMessage>(packet.PayloadJson);
+          if (state != null)
+          {
+            DialogueStateReceived?.Invoke(state);
+          }
           break;
         }
     }
@@ -207,6 +307,19 @@ public sealed class CoopSessionCoordinator : IDisposable
     IReadOnlyList<PlayerSnapshot> snapshots = _playSession.ExportPlayerSnapshots();
     var message = new WorldSnapshotMessage(++_currentTick, snapshots);
     _transport.Broadcast(NetMessageKind.WorldSnapshot, message);
+  }
+
+  private void SendDialogueState(DialogueStateMessage state)
+  {
+    if (state.InitiatorPlayerId != 1 &&
+        _playerIdToPeerId.TryGetValue(state.InitiatorPlayerId, out int targetPeerId))
+    {
+      _transport.Send(targetPeerId, NetMessageKind.DialogueState, state);
+    }
+    else if (state.InitiatorPlayerId == 1)
+    {
+      DialogueStateReceived?.Invoke(state);
+    }
   }
 
   public void Dispose()

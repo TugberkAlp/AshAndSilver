@@ -16,7 +16,8 @@ public sealed class PlaySession
   private const float DefaultPlayerStartX = 32f;
   private const float DefaultPlayerStartY = 32f;
   private const float CenterFactor = 0.5f;
-  private const float MaxInteractDistance = 24f;
+  public const float DefaultMaxInteractDistance = 24f;
+  private const float MaxInteractDistance = DefaultMaxInteractDistance;
   private const float PortalCooldownSeconds = 0.35f;
   private const float MinCooldownValue = 0f;
   private int _nextNpcEntityId = 100;
@@ -69,6 +70,8 @@ public sealed class PlaySession
     .SelectMany(w => w.Entities)
     .OfType<Player>()
     .Count();
+
+  public string ActiveMapKey => GetActiveWorld()?.MapKey ?? string.Empty;
 
   public PlaySession(IDialogueProvider dialogueProvider, int localPlayerId = DefaultLocalPlayerId)
   {
@@ -193,11 +196,11 @@ public sealed class PlaySession
   {
     UpdatePortalCooldowns(deltaTime);
 
-    foreach(WorldInstance world in _worlds.Values)
+    foreach (WorldInstance world in _worlds.Values)
     {
-      foreach(Entity entity in world.Entities)
+      foreach (Entity entity in world.Entities)
       {
-        if(entity is Npc npc)
+        if (entity is Npc npc)
         {
           npc.Update(deltaTime);
         }
@@ -435,6 +438,62 @@ public sealed class PlaySession
     }
 
     return nearestNpc;
+  }
+
+  public bool TryValidateNpcInteraction(
+    int playerId,
+    string requestedMapKey,
+    int? targetEntityId,
+    float maxInteractDistance,
+    out string normalizedMapKey,
+    out Npc? targetNpc)
+  {
+    normalizedMapKey = NormalizeMapKey(requestedMapKey);
+    targetNpc = null;
+
+    Player? player = FindPlayerById(playerId);
+    WorldInstance? playerWorld = player != null ? FindWorldOfEntity(player) : null;
+    if (player == null || playerWorld == null)
+    {
+      return false;
+    }
+
+    if (!string.IsNullOrWhiteSpace(normalizedMapKey) &&
+        !string.Equals(playerWorld.MapKey, normalizedMapKey, StringComparison.OrdinalIgnoreCase))
+    {
+      return false;
+    }
+
+    normalizedMapKey = playerWorld.MapKey;
+
+    float playerCenterX = player.X + (player.ColliderWidth * CenterFactor);
+    float playerCenterY = player.Y + (player.ColliderHeight * CenterFactor);
+    float maxDistSq = maxInteractDistance * maxInteractDistance;
+
+    if (targetEntityId.HasValue)
+    {
+      Npc? explicitNpc = playerWorld.Entities
+        .OfType<Npc>()
+        .FirstOrDefault(n => n.Id == targetEntityId.Value);
+
+      if (explicitNpc == null)
+      {
+        return false;
+      }
+
+      float dx = (explicitNpc.X + (explicitNpc.ColliderWidth * CenterFactor)) - playerCenterX;
+      float dy = (explicitNpc.Y + (explicitNpc.ColliderHeight * CenterFactor)) - playerCenterY;
+      if ((dx * dx) + (dy * dy) > maxDistSq)
+      {
+        return false;
+      }
+
+      targetNpc = explicitNpc;
+      return true;
+    }
+
+    targetNpc = FindNearestInteractableNpc(playerWorld, player);
+    return targetNpc != null;
   }
 
   private static IEnumerable<WorldRect> GetObstacleColliders(WorldInstance world, Entity movingEntity)

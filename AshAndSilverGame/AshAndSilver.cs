@@ -109,8 +109,13 @@ public class AshAndSilver : GameEngine
       NetPeerRole role = mode == GameStartMode.HostCoop ? NetPeerRole.Host : NetPeerRole.Client;
       int peerId = role == NetPeerRole.Host ? 1 : 2;
 
+      var scriptSource = new DialogueProviderScriptSource(_dialogueProvider);
+      var dialogueManager = new CoopDialogueManager(scriptSource);
+
       INetTransport transport = new TcpNetTransport(peerId, role);
-      _coopCoordinator = new CoopSessionCoordinator(transport, _playSession);
+      _coopCoordinator = new CoopSessionCoordinator(transport, _playSession, dialogueManager);
+      _coopCoordinator.DialogueStateReceived += _gameState.ApplyRemoteDialogueState;
+      _gameState.Coordinator = _coopCoordinator;
       _coopCoordinator.Start(role == NetPeerRole.Host ? "Host" : "Client", hostPeerId: 1);
     }
 
@@ -120,6 +125,12 @@ public class AshAndSilver : GameEngine
 
   private void DisposeCoopSession()
   {
+    if (_coopCoordinator != null)
+    {
+      _coopCoordinator.DialogueStateReceived -= _gameState.ApplyRemoteDialogueState;
+    }
+
+    _gameState.Coordinator = null;
     _coopCoordinator?.Dispose();
     _coopCoordinator = null;
     _gameState.SkipLocalWorldSimulation = false;

@@ -1,18 +1,23 @@
+using AshAndSilverGame.Dialogue;
 using AshAndSilverGame.Sessions;
 
 namespace AshAndSilverGame.Net;
 
 public static class CoopLoopbackSmokeTest
 {
-  public static void Run(PlaySession hostSession, PlaySession clientSession)
+  public static void Run(PlaySession hostSession, PlaySession clientSession, IDialogueProvider dialogueProvider)
   {
     var hub = new LocalLoopbackHub();
+    var scriptSource = new DialogueProviderScriptSource(dialogueProvider);
 
     using var hostTransport = new LoopbackTransport(hub, localPeerId: 1, NetPeerRole.Host);
     using var clientTransport = new LoopbackTransport(hub, localPeerId: 2, NetPeerRole.Client);
 
-    using var hostCoordinator = new CoopSessionCoordinator(hostTransport, hostSession);
-    using var clientCoordinator = new CoopSessionCoordinator(clientTransport, clientSession);
+    var hostDialogue = new CoopDialogueManager(scriptSource);
+    var clientDialogue = new CoopDialogueManager(scriptSource);
+
+    using var hostCoordinator = new CoopSessionCoordinator(hostTransport, hostSession, hostDialogue);
+    using var clientCoordinator = new CoopSessionCoordinator(clientTransport, clientSession, clientDialogue);
 
     hostCoordinator.Start("Host", hostPeerId: 1);
     clientCoordinator.Start("Elif", hostPeerId: 1);
