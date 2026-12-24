@@ -9,7 +9,7 @@ namespace AshAndSilverGame.Net;
 /// </summary>
 public sealed class CoopSessionCoordinator : IDisposable
 {
-  private const float DefaultSnapshotIntervalSeconds = 1f / 20f; // 20 Hz
+  private const float DefaultSnapshotIntervalSeconds = 1f / 60f; // 60 Hz
 
   private readonly INetTransport _transport;
   private readonly PlaySession _playSession;
@@ -92,16 +92,31 @@ public sealed class CoopSessionCoordinator : IDisposable
 
   private void ProcessIncomingPackets(float deltaTime)
   {
+    WorldSnapshotMessage? latestSnapshot = null;
+
     while (_transport.TryReceive(out NetPacket packet))
     {
       if (Role == NetPeerRole.Host)
       {
         HandleHostPacket(packet, deltaTime);
       }
+      else if (packet.Kind == NetMessageKind.WorldSnapshot)
+      {
+        WorldSnapshotMessage? snapshot = NetPacketCodec.Deserialize<WorldSnapshotMessage>(packet.PayloadJson);
+        if (snapshot != null)
+        {
+          latestSnapshot = snapshot;
+        }
+      }
       else
       {
         HandleClientPacket(packet);
       }
+    }
+
+    if (latestSnapshot != null)
+    {
+      _playSession.ApplyRemotePlayerSnapshots(latestSnapshot.Players, deltaTime: _lastDeltaTime);
     }
   }
 
@@ -178,10 +193,10 @@ public sealed class CoopSessionCoordinator : IDisposable
       case NetMessageKind.WorldSnapshot:
         {
           WorldSnapshotMessage? snapshot = NetPacketCodec.Deserialize<WorldSnapshotMessage>(packet.PayloadJson);
-          if (snapshot != null)
-          {
-            _playSession.ApplyRemotePlayerSnapshots(snapshot.Players, deltaTime: _lastDeltaTime);
-          }
+          //if (snapshot != null)
+          //{
+          //  _playSession.ApplyRemotePlayerSnapshots(snapshot.Players, deltaTime: _lastDeltaTime);
+          //}
           break;
         }
     }

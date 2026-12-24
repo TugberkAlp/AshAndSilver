@@ -278,7 +278,13 @@ public sealed class PlaySession
         continue;
       }
 
-      WorldInstance targetWorld = GetOrCreateWorld(portal.TargetMap);
+      //WorldInstance targetWorld = GetOrCreateWorld(portal.TargetMap);
+      WorldInstance? targetWorld = ResolveOrLoadWorldByKey(portal.TargetMap);
+      if (targetWorld == null)
+      {
+        continue;
+      }
+
       state.Cooldown = PortalCooldownSeconds;
 
       currentWorld.Entities.Remove(entity);
@@ -615,19 +621,45 @@ public sealed class PlaySession
       return existing;
     }
 
-    string candidatePath = normalized.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-      ? normalized
-      : $"{normalized}.json";
+    string relativeJson = $"{normalized}.json";
+    string[] roots =
+    [
+      Directory.GetCurrentDirectory(),
+      AppContext.BaseDirectory,
+      Path.Combine(AppContext.BaseDirectory, "..", "..", ".."),
+      Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..")
+    ];
 
-    if (File.Exists(candidatePath))
-    {
-      return GetOrCreateWorld(candidatePath);
-    }
+    string[] subFolders = ["", "Assets", "Content"];
 
-    string assetsCandidate = Path.Combine("Assets", candidatePath);
-    if (File.Exists(assetsCandidate))
+    foreach (string root in roots)
     {
-      return GetOrCreateWorld(assetsCandidate);
+      foreach (string sub in subFolders)
+      {
+        string candidate = string.IsNullOrEmpty(sub)
+          ? Path.Combine(root, relativeJson)
+          : Path.Combine(root, sub, relativeJson);
+
+        string fullPath = Path.GetFullPath(candidate);
+        if (!File.Exists(fullPath))
+        {
+          continue;
+        }
+
+        string mapId = Path.GetFileNameWithoutExtension(relativeJson);
+        WorldMap map = _mapLoader.Load(mapId, fullPath);
+        var created = new WorldInstance
+        {
+          MapKey = normalized,
+          MapPath = fullPath,
+          Map = map,
+          CollisionChecker = new CollisionChecker(map.Colliders)
+        };
+
+        _worlds[normalized] = created;
+        SpawnNpcsForWorld(created);
+        return created;
+      }
     }
 
     return null;

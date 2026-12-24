@@ -44,7 +44,7 @@ public abstract class Entity
   private const float BreathWaveOffset = 0.5f;
 
   private const float NetworkSnapDistanceThreshold = 64f;
-  private const float NetworkLerpSpeed = 16f;
+  private const float NetworkLerpSpeed = 22f;
 
   private readonly int _frameCount;
   private float _animationTimer;
@@ -251,7 +251,10 @@ public abstract class Entity
     if (!isMoving)
     {
       _animationTimer = InitialAnimationTimer;
-      UpdateIdleAnimation(deltaTime);
+      if (deltaTime > 0f)
+      {
+        UpdateIdleAnimation(deltaTime);
+      }
       return;
     }
 
