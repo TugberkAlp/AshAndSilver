@@ -91,7 +91,7 @@ public sealed class PlaySession
 
   public void Update(float deltaTime, IActionInput? actions)
   {
-    UpdatePortalCooldowns(deltaTime);
+    UpdateRemoteClient(deltaTime);
 
     List<(WorldInstance World, Entity Entity)> snapshot = _worlds.Values
       .SelectMany(world => world.Entities.Select(entity => (world, entity)))
@@ -134,6 +134,10 @@ public sealed class PlaySession
 
     foreach (Entity entity in world.Entities.OrderBy(e => e.Y))
     {
+      if (entity is Player p && p.Id != _localPlayerId && p.Id != _focusPlayerId && FindWorldOfEntity(p) != world)
+      {
+        continue;
+      }
       playerRenderer.Draw(
         window,
         entity,
@@ -181,6 +185,22 @@ public sealed class PlaySession
       if (state.Cooldown > MinCooldownValue)
       {
         state.Cooldown = MathF.Max(MinCooldownValue, state.Cooldown - deltaTime);
+      }
+    }
+  }
+
+  public void UpdateRemoteClient(float deltaTime)
+  {
+    UpdatePortalCooldowns(deltaTime);
+
+    foreach(WorldInstance world in _worlds.Values)
+    {
+      foreach(Entity entity in world.Entities)
+      {
+        if(entity is Npc npc)
+        {
+          npc.Update(deltaTime);
+        }
       }
     }
   }
@@ -274,7 +294,8 @@ public sealed class PlaySession
       MapPortal? landedPortal = targetWorld.Map.Portals.FirstOrDefault(p => p.Bounds.Intersects(arrivedRect));
       state.SuppressedPortalRect = landedPortal?.Bounds;
 
-      if (entity is Player player && player.Id == _localPlayerId)
+      int activeFocusId = _focusPlayerId > 0 ? _focusPlayerId : _localPlayerId;
+      if (entity is Player player && (player.Id == _localPlayerId || player.Id == activeFocusId))
       {
         _activeWorldKey = targetWorld.MapKey;
       }
@@ -457,18 +478,31 @@ public sealed class PlaySession
     ArgumentNullException.ThrowIfNull(snapshots);
 
     var seenPlayerIds = new HashSet<int>();
+    string? focusMapKey = null;
+    int activeFocusId = _focusPlayerId > 0 ? _focusPlayerId : _localPlayerId;
+
     foreach (PlayerSnapshot snapshot in snapshots)
     {
       seenPlayerIds.Add(snapshot.PlayerId);
-      WorldInstance? targetWorld = FindWorldByKey(snapshot.MapKey);
+      WorldInstance? targetWorld = ResolveOrLoadWorldByKey(snapshot.MapKey) ?? GetActiveWorld();
       if (targetWorld == null)
       {
         continue;
       }
 
+      if (snapshot.PlayerId == activeFocusId)
+      {
+        focusMapKey = targetWorld.MapKey;
+      }
+
+      Player? existing = FindPlayerById(snapshot.PlayerId);
+      WorldInstance? previousWorld = existing != null ? FindWorldOfEntity(existing) : null;
+      bool mapChanged = previousWorld != null && !ReferenceEquals(previousWorld, targetWorld);
+
       Player player = EnsurePlayerInWorld(snapshot.PlayerId, targetWorld, snapshot.X, snapshot.Y);
-      player.SetNetworkPose(snapshot.X, snapshot.Y, snapshot.Facing, snapshot.isMoving, deltaTime);
+      player.SetNetworkPose(snapshot.X, snapshot.Y, snapshot.Facing, snapshot.isMoving, deltaTime, snapPosition: mapChanged);
     }
+
     foreach (WorldInstance world in _worlds.Values)
     {
       world.Entities.RemoveAll(entity =>
@@ -480,7 +514,14 @@ public sealed class PlaySession
 
     if (syncActiveWorldToLocal)
     {
-      SyncActiveWorldToLocalPlayer();
+      if (focusMapKey != null && _worlds.ContainsKey(focusMapKey))
+      {
+        _activeWorldKey = focusMapKey;
+      }
+      else
+      {
+        SyncActiveWorldToLocalPlayer();
+      }
     }
   }
   public void ApplyPlayerInputFrame(PlayerInputFrame frame, float deltaTime)
@@ -561,7 +602,7 @@ public sealed class PlaySession
       .FirstOrDefault(p => p.Id == playerId);
   }
 
-  private WorldInstance? FindWorldByKey(string mapKey)
+  private WorldInstance? ResolveOrLoadWorldByKey(string mapKey)
   {
     if (string.IsNullOrWhiteSpace(mapKey))
     {
@@ -569,12 +610,32 @@ public sealed class PlaySession
     }
 
     string normalized = NormalizeMapKey(mapKey);
-    return _worlds.GetValueOrDefault(normalized);
+    if (_worlds.TryGetValue(normalized, out WorldInstance? existing))
+    {
+      return existing;
+    }
+
+    string candidatePath = normalized.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+      ? normalized
+      : $"{normalized}.json";
+
+    if (File.Exists(candidatePath))
+    {
+      return GetOrCreateWorld(candidatePath);
+    }
+
+    string assetsCandidate = Path.Combine("Assets", candidatePath);
+    if (File.Exists(assetsCandidate))
+    {
+      return GetOrCreateWorld(assetsCandidate);
+    }
+
+    return null;
   }
 
   public void SpawnOrUpdatePlayer(int playerId, string mapKey, float x, float y)
   {
-    WorldInstance? targetWorld = FindWorldByKey(mapKey) ?? GetActiveWorld();
+    WorldInstance? targetWorld = ResolveOrLoadWorldByKey(mapKey) ?? GetActiveWorld();
     if (targetWorld == null)
     {
       return;

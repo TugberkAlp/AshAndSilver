@@ -43,6 +43,9 @@ public abstract class Entity
   private const float BreathWaveScale = 0.5f;
   private const float BreathWaveOffset = 0.5f;
 
+  private const float NetworkSnapDistanceThreshold = 64f;
+  private const float NetworkLerpSpeed = 16f;
+
   private readonly int _frameCount;
   private float _animationTimer;
   private float _breathPhase;
@@ -219,13 +222,29 @@ public abstract class Entity
     float y,
     FacingDirection facing,
     bool isMoving,
-    float deltaTime = 0f)
+    float deltaTime = 0f,
+    bool snapPosition = false)
   {
     float prevX = X;
     float prevY = Y;
 
-    X = x;
-    Y = y;
+    float dx = x - X;
+    float dy = y - Y;
+    float distSq = (dx * dx) + (dy * dy);
+    float snapSq = NetworkSnapDistanceThreshold * NetworkSnapDistanceThreshold;
+
+    if (snapPosition || deltaTime <= 0f || distSq >= snapSq)
+    {
+      X = x;
+      Y = y;
+    }
+    else
+    {
+      float t = Math.Clamp(deltaTime * NetworkLerpSpeed, 0f, 1f);
+      X += dx * t;
+      Y += dy * t;
+    }
+
     Direction = facing;
     IsMoving = isMoving;
 

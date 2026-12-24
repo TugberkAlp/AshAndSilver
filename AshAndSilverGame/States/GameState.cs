@@ -44,9 +44,16 @@ public sealed class GameState : IGameState
     DialogueSession.Update(deltaTime);
     HandleInteractInput(actions);
 
-    if (!DialogueSession.IsActive && !SkipLocalWorldSimulation)
+    if (!DialogueSession.IsActive)
     {
-      PlaySession.Update(deltaTime, actions);
+      if (SkipLocalWorldSimulation)
+      {
+        PlaySession.UpdateRemoteClient(deltaTime);
+      }
+      else
+      {
+        PlaySession.Update(deltaTime, actions);
+      }
     }
   }
 
