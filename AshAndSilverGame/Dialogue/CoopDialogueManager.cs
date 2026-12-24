@@ -73,8 +73,12 @@ public sealed class CoopDialogueManager
         return outputs;
       }
 
-      // İkinci oyuncu meşgul NPC'ye basarsa: ortak izleme (read-only) + kısa uyarı
-      outputs.Add(BuildState(existing, isActive: true, isReadOnly: true, notice: "Şu an meşgul"));
+      // Kesin kilit: başka oyuncu aynı NPC ile diyalog/etkileşim kuramaz.
+      outputs.Add(DialogueStateMessage.Closed(
+        existing.SessionId,
+        npcKey,
+        request.PlayerId,
+        notice: "Bu NPC şu an başka bir oyuncuyla konuşuyor."));
       return outputs;
     }
 
@@ -201,6 +205,59 @@ public sealed class CoopDialogueManager
       IsActive: isActive,
       IsReadOnly: isReadOnly,
       Notice: notice);
+  }
+  public bool TryBeginLocalSession(string npcKey, int localPlayerId, string mapKey, string displaySpeakerName, out int sessionId)
+  {
+    sessionId = 0;
+    if (_sessionsByNpcKey.ContainsKey(npcKey))
+    {
+      return false;
+    }
+
+    if (!_scriptSource.TryGetScript(npcKey, out IReadOnlyList<DialogueLineNode> lines) || lines.Count == 0)
+    {
+      return false;
+    }
+
+    var session = new ActiveDialogueSession
+    {
+      SessionId = _nextSessionId++,
+      NpcKey = npcKey,
+      MapKey = mapKey,
+      InitiatorPlayerId = localPlayerId,
+      Lines = lines,
+      DisplaySpeakerName = displaySpeakerName,
+      LineIndex = 0
+    };
+
+    _sessionsByNpcKey[npcKey] = session;
+    _sessionsById[session.SessionId] = session;
+    _lockedPlayerIds.Add(localPlayerId);
+    sessionId = session.SessionId;
+    return true;
+  }
+
+  public void EndLocalSession(int sessionId)
+  {
+    if (!_sessionsById.TryGetValue(sessionId, out ActiveDialogueSession? session))
+    {
+      return;
+    }
+
+    _sessionsByNpcKey.Remove(session.NpcKey);
+    _sessionsById.Remove(session.SessionId);
+    _lockedPlayerIds.Remove(session.InitiatorPlayerId);
+  }
+  public bool TryEndLocalSession(int sessionId, out DialogueStateMessage? closedState)
+  {
+    closedState = null;
+    if (!_sessionsById.TryGetValue(sessionId, out ActiveDialogueSession? session))
+    {
+      return false;
+    }
+
+    closedState = CloseSession(session, notice: null);
+    return true;
   }
 }
 

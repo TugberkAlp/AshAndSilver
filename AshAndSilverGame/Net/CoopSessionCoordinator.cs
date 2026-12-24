@@ -331,4 +331,25 @@ public sealed class CoopSessionCoordinator : IDisposable
 
     _transport.Dispose();
   }
+  public bool TryBeginHostLocalDialogue(string npcKey, string mapKey, string displaySpeakerName, out int sessionId)
+  {
+    sessionId = 0;
+    if (Role != NetPeerRole.Host)
+    {
+      return false;
+    }
+
+    int hostPlayerId = AssignedLocalPlayerId ?? 1;
+    return _dialogueManager.TryBeginLocalSession(npcKey, hostPlayerId, mapKey, displaySpeakerName, out sessionId);
+  }
+
+  public void EndHostLocalDialogue(int sessionId)
+  {
+    if (Role != NetPeerRole.Host)
+    {
+      return;
+    }
+
+    _dialogueManager.TryEndLocalSession(sessionId, out _);
+  }
 }
