@@ -8,7 +8,6 @@ public sealed class PauseMenuSession
 {
   private const string TitleText = "DURAKLATILDI";
   private const string SettingsTitleText = "AYARLAR";
-  private const string SettingsPlaceholderText = "Ayarlar yakında eklenecek.";
   private const string ResumeLabel = "DEVAM ET";
   private const string SettingsLabel = "AYARLAR";
   private const string ExitLabel = "MENÜYE DÖN";
@@ -255,5 +254,11 @@ public sealed class PauseMenuSession
     int textWidth = text.Length * GlyphBaseWidth * scale;
     int x = centerX - (textWidth / 2);
     window.QueueText(text, x, y, color, scale);
+  }
+  public void OpenSettingsDirect()
+  {
+    _isOpen = true;
+    _isSettingsSubmenuOpen = true;
+    ShouldExitToMenu = false;
   }
 }

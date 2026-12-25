@@ -56,7 +56,7 @@ public class AshAndSilver : GameEngine
      _dialogueSession,
      _pauseMenuSession
      );
-    _menuState = new MenuState(StartGame, _window.Input);
+    _menuState = new MenuState(StartGame, _window.Input, OpenSettingsFromMenu);
     _currentState = _menuState;
   }
 
@@ -269,7 +269,7 @@ public class AshAndSilver : GameEngine
       RenderScale);
 
     // debug hud
-    if (!ReferenceEquals(_currentState, _menuState))
+    if (!ReferenceEquals(_currentState, _menuState) && _settings.ShowNetHud)
     {
       string hudText = BuildNetHudText();
       _window.QueueRectangle(8, 8, hudText.Length * 6 * 2 + 12, 24, new EngineColor(12, 16, 24, 210));
@@ -303,5 +303,9 @@ public class AshAndSilver : GameEngine
 
     string status = coordinator.IsConnected ? "CONNECTED" : "DISCONNECTED";
     return $"MODE {modeLabel} - {status} - {peerInfo}{extra}";
+  }
+  private void OpenSettingsFromMenu()
+  {
+    _pauseMenuSession.OpenSettingsDirect();
   }
 }
