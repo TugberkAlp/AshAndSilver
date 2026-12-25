@@ -49,6 +49,7 @@ public sealed class PauseMenuSession
 
   private bool _isOpen;
   private bool _isSettingsSubmenuOpen;
+  private bool _closeMenuOnBack;
 
   public bool IsOpen => _isOpen;
   public bool ShouldExitToMenu { get; private set; }
@@ -84,6 +85,7 @@ public sealed class PauseMenuSession
     _isOpen = true;
     _isSettingsSubmenuOpen = false;
     ShouldExitToMenu = false;
+    _closeMenuOnBack = false;
   }
 
   public void Close()
@@ -185,6 +187,11 @@ public sealed class PauseMenuSession
 
   private void CloseSettings()
   {
+    if (_closeMenuOnBack)
+    {
+      Close();
+      return;
+    }
     _isSettingsSubmenuOpen = false;
   }
 
@@ -255,10 +262,11 @@ public sealed class PauseMenuSession
     int x = centerX - (textWidth / 2);
     window.QueueText(text, x, y, color, scale);
   }
-  public void OpenSettingsDirect()
+  public void OpenSettingsDirect(bool closeMenuOnBack = false)
   {
     _isOpen = true;
     _isSettingsSubmenuOpen = true;
+    _closeMenuOnBack = closeMenuOnBack;
     ShouldExitToMenu = false;
   }
 }

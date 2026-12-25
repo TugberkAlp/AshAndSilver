@@ -18,6 +18,7 @@ public class AshAndSilver : GameEngine
   private const string InitialMapPath = "maps/test_house.json";
   private const string DialogueDataPath = "Assets/Data/dialogues.json";
   private const string SettingsFileName = "settings.json";
+  private bool _wasEscapeDown;
 
   private readonly IGameWindow _window;
   private readonly WorldMapRenderer _mapRenderer = new();
@@ -73,6 +74,22 @@ public class AshAndSilver : GameEngine
   protected override void Update(float deltaTime)
   {
     base.Update(deltaTime);
+
+    bool isEscapeDown = _window.Input?.IsKeyDown(EngineKey.Escape) ?? false;
+    bool escapeJustPressed = isEscapeDown && !_wasEscapeDown;
+    _wasEscapeDown = isEscapeDown;
+
+    if (_pauseMenuSession.IsOpen)
+    {
+      if(escapeJustPressed)
+      {
+        _pauseMenuSession.Close();
+        return;
+      }
+      _pauseMenuSession.Update(deltaTime, _window.Input, _window.Width, _window.Height);
+      _coopCoordinator?.Update(deltaTime);
+      return;
+    }
 
     _currentState.Update(deltaTime, _window.Actions, _window.Input);
     _coopCoordinator?.Update(deltaTime);
@@ -260,13 +277,26 @@ public class AshAndSilver : GameEngine
   {
     base.Render();
 
-    _currentState.Render(
+    if (ReferenceEquals(_currentState, _menuState) && _pauseMenuSession.IsOpen)
+    {
+      _window.QueueRectangle(0, 0, _window.Width, _window.Height, new EngineColor(16, 20, 28, 255));
+      _pauseMenuSession.Render(_window);
+    }
+    else
+    {
+      _currentState.Render(
       _window,
       _mapRenderer,
       _playerRenderer,
       _dialogueBoxRenderer,
       _camera,
       RenderScale);
+
+      if (_pauseMenuSession.IsOpen)
+      {
+        _pauseMenuSession.Render(_window);
+      }
+    }
 
     // debug hud
     if (!ReferenceEquals(_currentState, _menuState) && _settings.ShowNetHud)
@@ -275,6 +305,7 @@ public class AshAndSilver : GameEngine
       _window.QueueRectangle(8, 8, hudText.Length * 6 * 2 + 12, 24, new EngineColor(12, 16, 24, 210));
       _window.QueueText(hudText, 14, 13, new EngineColor(235, 242, 255, 255), 2);
     }
+
   }
   private string BuildNetHudText()
   {
@@ -306,6 +337,6 @@ public class AshAndSilver : GameEngine
   }
   private void OpenSettingsFromMenu()
   {
-    _pauseMenuSession.OpenSettingsDirect();
+    _pauseMenuSession.OpenSettingsDirect(closeMenuOnBack: true);
   }
 }
