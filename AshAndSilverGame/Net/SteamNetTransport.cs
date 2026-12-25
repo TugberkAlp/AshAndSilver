@@ -27,6 +27,7 @@ public sealed class SteamNetTransport : INetTransport
   public int LocalPeerId { get; }
   public NetPeerRole Role { get; }
   public bool IsConnected { get; private set; }
+  public string? LastError { get; private set; }
   public SteamId LocalSteamId => SteamClient.IsValid ? SteamClient.SteamId : 0;
 
   /// <summary>
@@ -47,6 +48,8 @@ public sealed class SteamNetTransport : INetTransport
       return;
     }
 
+    LastError = null;
+
     try
     {
       if (!SteamClient.IsValid)
@@ -58,7 +61,14 @@ public sealed class SteamNetTransport : INetTransport
       // Gelen P2P oturum isteklerini otomatik kabul et.
       SteamNetworking.OnP2PSessionRequest = steamId =>
       {
-        SteamNetworking.AcceptP2PSessionWithUser(steamId);
+        try
+        {
+          SteamNetworking.AcceptP2PSessionWithUser(steamId);
+        }
+        catch (Exception ex)
+        {
+          RecordError($"P2P session accept failed for {steamId}: {ex.Message}");
+        }
       };
 
       if (Role == NetPeerRole.Client)
@@ -66,6 +76,7 @@ public sealed class SteamNetTransport : INetTransport
         if (!_targetHostSteamId.HasValue || !_targetHostSteamId.Value.IsValid)
         {
           IsConnected = false;
+          RecordError("Invalid or missing target Host SteamId.");
           return;
         }
 
@@ -74,9 +85,10 @@ public sealed class SteamNetTransport : INetTransport
 
       IsConnected = true;
     }
-    catch
+    catch (Exception ex)
     {
       IsConnected = false;
+      RecordError($"SteamNetTransport.Connect failed: {ex.Message}");
     }
   }
 
@@ -96,16 +108,28 @@ public sealed class SteamNetTransport : INetTransport
       }
     }
 
-    string payloadJson = NetPacketCodec.Serialize(payload);
-    var packet = new NetPacket(LocalPeerId, kind, payloadJson);
-    byte[] bytes = Encoding.UTF8.GetBytes(NetPacketCodec.Serialize(packet));
+    try
+    {
+      string payloadJson = NetPacketCodec.Serialize(payload);
+      var packet = new NetPacket(LocalPeerId, kind, payloadJson);
+      byte[] bytes = Encoding.UTF8.GetBytes(NetPacketCodec.Serialize(packet));
 
-    SteamNetworking.SendP2PPacket(
-      targetSteamId,
-      bytes,
-      bytes.Length,
-      NetworkChannel,
-      P2PSend.Reliable);
+      bool sent = SteamNetworking.SendP2PPacket(
+        targetSteamId,
+        bytes,
+        bytes.Length,
+        NetworkChannel,
+        P2PSend.Reliable);
+
+      if (!sent)
+      {
+        RecordError($"SendP2PPacket returned false for peer {targetPeerId} ({targetSteamId}).");
+      }
+    }
+    catch (Exception ex)
+    {
+      RecordError($"Send failed for peer {targetPeerId}: {ex.Message}");
+    }
   }
 
   public void Broadcast(NetMessageKind kind, object payload)
@@ -130,8 +154,15 @@ public sealed class SteamNetTransport : INetTransport
       return false;
     }
 
-    SteamClient.RunCallbacks();
-    PollMessages();
+    try
+    {
+      SteamClient.RunCallbacks();
+      PollMessages();
+    }
+    catch (Exception ex)
+    {
+      RecordError($"TryReceive failed: {ex.Message}");
+    }
 
     return _inbox.TryDequeue(out packet);
   }
@@ -146,15 +177,22 @@ public sealed class SteamNetTransport : INetTransport
         continue;
       }
 
-      string json = Encoding.UTF8.GetString(p2p.Value.Data);
-      NetPacket packet = NetPacketCodec.Deserialize<NetPacket>(json);
-      if (packet.Kind == 0)
+      try
       {
-        continue;
-      }
+        string json = Encoding.UTF8.GetString(p2p.Value.Data);
+        NetPacket packet = NetPacketCodec.Deserialize<NetPacket>(json);
+        if (packet.Kind == 0)
+        {
+          continue;
+        }
 
-      int senderPeerId = GetOrAssignPeerId(p2p.Value.SteamId);
-      _inbox.Enqueue(new NetPacket(senderPeerId, packet.Kind, packet.PayloadJson));
+        int senderPeerId = GetOrAssignPeerId(p2p.Value.SteamId);
+        _inbox.Enqueue(new NetPacket(senderPeerId, packet.Kind, packet.PayloadJson));
+      }
+      catch (Exception ex)
+      {
+        RecordError($"Failed to decode P2P packet from {p2p.Value.SteamId}: {ex.Message}");
+      }
     }
   }
 
@@ -182,6 +220,12 @@ public sealed class SteamNetTransport : INetTransport
     }
   }
 
+  private void RecordError(string message)
+  {
+    LastError = message;
+    Console.Error.WriteLine($"[SteamNetTransport] {message}");
+  }
+
   public void Dispose()
   {
     if (_disposed)
@@ -192,25 +236,39 @@ public sealed class SteamNetTransport : INetTransport
     _disposed = true;
     IsConnected = false;
 
-    if (SteamClient.IsValid)
+    try
     {
-      SteamNetworking.OnP2PSessionRequest = null;
-
-      List<SteamId> steamIds;
-      lock (_peerLock)
+      if (SteamClient.IsValid)
       {
-        steamIds = _peerIdToSteamId.Values.ToList();
-      }
+        SteamNetworking.OnP2PSessionRequest = null;
 
-      foreach (SteamId steamId in steamIds)
-      {
-        SteamNetworking.CloseP2PSessionWithUser(steamId);
+        List<SteamId> steamIds;
+        lock (_peerLock)
+        {
+          steamIds = _peerIdToSteamId.Values.ToList();
+        }
+
+        foreach (SteamId steamId in steamIds)
+        {
+          SteamNetworking.CloseP2PSessionWithUser(steamId);
+        }
       }
+    }
+    catch (Exception ex)
+    {
+      RecordError($"P2P cleanup failed: {ex.Message}");
     }
 
     if (_initializedSteam && SteamClient.IsValid)
     {
-      SteamClient.Shutdown();
+      try
+      {
+        SteamClient.Shutdown();
+      }
+      catch (Exception ex)
+      {
+        RecordError($"SteamClient.Shutdown failed: {ex.Message}");
+      }
     }
   }
 }
