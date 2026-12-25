@@ -42,18 +42,30 @@ public sealed class PauseMenuSession
   private readonly MenuButton _exitButton;
   private readonly MenuButton _backButton;
 
+  private readonly GameSettings _settings;
+  private readonly Action<bool>? _onFullscreenChanged;
+  private readonly Action? _onSettingsChanged;
+  private readonly MenuButton _fullscreenButton;
+  private readonly MenuButton _hudButton;
+
   private bool _isOpen;
   private bool _isSettingsSubmenuOpen;
 
   public bool IsOpen => _isOpen;
   public bool ShouldExitToMenu { get; private set; }
 
-  public PauseMenuSession()
+  public PauseMenuSession(GameSettings? settings = null, Action<bool>? onFullscreenChanged = null, Action? onSettingsChanged = null)
   {
     _resumeButton = new MenuButton(ResumeLabel, 0, 0, ButtonWidth, ButtonHeight, Resume);
     _settingsButton = new MenuButton(SettingsLabel, 0, 0, ButtonWidth, ButtonHeight, OpenSettings);
     _exitButton = new MenuButton(ExitLabel, 0, 0, ButtonWidth, ButtonHeight, ExitToMenu);
     _backButton = new MenuButton(BackLabel, 0, 0, ButtonWidth, ButtonHeight, CloseSettings);
+    _settings = settings ?? new GameSettings();
+    _onFullscreenChanged = onFullscreenChanged;
+    _onSettingsChanged = onSettingsChanged;
+
+    _fullscreenButton = new MenuButton(string.Empty, 0, 0, ButtonWidth, ButtonHeight, ToggleFullscreen);
+    _hudButton = new MenuButton(string.Empty, 0, 0, ButtonWidth, ButtonHeight, ToggleNetHud);
   }
 
   public void Toggle()
@@ -97,6 +109,8 @@ public sealed class PauseMenuSession
 
     if (_isSettingsSubmenuOpen)
     {
+      _fullscreenButton.Update(input);
+      _hudButton.Update(input);
       _backButton.Update(input);
     }
     else
@@ -105,6 +119,18 @@ public sealed class PauseMenuSession
       _settingsButton.Update(input);
       _exitButton.Update(input);
     }
+  }
+  private void ToggleFullscreen()
+  {
+    _settings.Fullscreen = !_settings.Fullscreen;
+    _onFullscreenChanged?.Invoke(_settings.Fullscreen);
+    _onSettingsChanged?.Invoke();
+  }
+
+  private void ToggleNetHud()
+  {
+    _settings.ShowNetHud = !_settings.ShowNetHud;
+    _onSettingsChanged?.Invoke();
   }
 
   public void Render(IGameWindow window)
@@ -131,8 +157,12 @@ public sealed class PauseMenuSession
 
     if (_isSettingsSubmenuOpen)
     {
+      string screenLabel = _settings.Fullscreen ? "EKRAN: TAM EKRAN" : "EKRAN: PENCERE";
+      string hudLabel = _settings.ShowNetHud ? "AG HUD: ACIK" : "AG HUD: KAPALI";
+
       DrawCenteredText(window, SettingsTitleText, window.Width / 2, panelY + 24, TitleScale, TitleColor);
-      DrawCenteredText(window, SettingsPlaceholderText, window.Width / 2, panelY + 95, ButtonScale, SubtextColor);
+      DrawButtonWithLabel(window, _fullscreenButton, screenLabel);
+      DrawButtonWithLabel(window, _hudButton, hudLabel);
       DrawButton(window, _backButton);
     }
     else
@@ -181,11 +211,22 @@ public sealed class PauseMenuSession
     _exitButton.X = buttonX;
     _exitButton.Y = firstButtonY + ((ButtonHeight + ButtonSpacing) * 2);
 
+    _fullscreenButton.X = buttonX;
+    _fullscreenButton.Y = _hudButton.Y - ButtonHeight - ButtonSpacing;
+
+    _hudButton.X = buttonX;
+    _hudButton.Y = _backButton.Y - ButtonHeight - ButtonSpacing;
+
     _backButton.X = buttonX;
     _backButton.Y = panelY + PanelHeight - ButtonHeight - 24;
   }
 
   private static void DrawButton(IGameWindow window, MenuButton button)
+  {
+    DrawButtonWithLabel(window, button, button.Label);
+  }
+
+  private static void DrawButtonWithLabel(IGameWindow window, MenuButton button, string label)
   {
     EngineColor fill = button.IsHovered ? ButtonHoverFill : ButtonNormalFill;
     EngineColor border = button.IsHovered ? ButtonHoverBorder : ButtonNormalBorder;
@@ -200,7 +241,7 @@ public sealed class PauseMenuSession
 
     int centerX = button.X + (button.Width / 2);
     int textY = button.Y + ((button.Height - (GlyphBaseHeight * ButtonScale)) / 2);
-    DrawCenteredText(window, button.Label, centerX, textY, ButtonScale, ButtonTextColor);
+    DrawCenteredText(window, label, centerX, textY, ButtonScale, ButtonTextColor);
   }
 
   private static void DrawCenteredText(

@@ -12,6 +12,7 @@ public sealed class MenuState : IGameState
   private const string SinglePlayerLabel = "OYUNA BAŞLA";
   private const string HostCoopLabel = "ODA KUR (HOST)";
   private const string JoinCoopLabel = "KATIL (JOIN)";
+  private const string SettingsLabel = "AYARLAR";
 
   private const int TitleScale = 4;
   private const int ButtonScale = 2;
@@ -21,8 +22,8 @@ public sealed class MenuState : IGameState
   private const int ButtonWidth = 280;
   private const int ButtonHeight = 48;
   private const int ButtonSpacing = 14;
-  private const int FirstButtonOffsetY = 8;
-  private const int TitleOffsetY = -88;
+  private const int FirstButtonOffsetY = -28;
+  private const int TitleOffsetY = -124;
   private const int BorderThickness = 2;
 
   private static readonly EngineColor BackgroundTint = new(16, 20, 28, 255);
@@ -34,20 +35,23 @@ public sealed class MenuState : IGameState
   private static readonly EngineColor ButtonTextColor = new(240, 245, 255, 255);
 
   private readonly Action<GameStartMode> _onStartGame;
+  private readonly Action? _onOpenSettings;
   private readonly IGameInput? _input;
   private readonly MenuButton[] _buttons;
   private bool _wasConfirmDown;
 
-  public MenuState(Action<GameStartMode> onStartGame, IGameInput? input = null)
+  public MenuState(Action<GameStartMode> onStartGame, IGameInput? input = null, Action? onOpenSettings = null)
   {
     _onStartGame = onStartGame ?? throw new ArgumentNullException(nameof(onStartGame));
     _input = input;
+    _onOpenSettings = onOpenSettings;
 
     _buttons =
     [
       new MenuButton(SinglePlayerLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.SinglePlayer)),
       new MenuButton(HostCoopLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.HostCoop)),
-      new MenuButton(JoinCoopLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.ClientCoop))
+      new MenuButton(JoinCoopLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onStartGame(GameStartMode.ClientCoop)),
+      new MenuButton(SettingsLabel, 0, 0, ButtonWidth, ButtonHeight, () => _onOpenSettings?.Invoke())
     ];
   }
 
@@ -94,7 +98,13 @@ public sealed class MenuState : IGameState
     int titleY = centerY + TitleOffsetY;
     window.QueueText(TitleText, titleX, titleY, TitleColor, TitleScale);
 
-    int startY = centerY + FirstButtonOffsetY;
+    int totalButtonsHeight = (_buttons.Length * ButtonHeight) + ((_buttons.Length - 1) * ButtonSpacing);
+    int startY = Math.Max(titleY + (GlyphBaseHeight * TitleScale) + 28, centerY + FirstButtonOffsetY);
+    if (startY + totalButtonsHeight > window.Height - 24)
+    {
+      startY = Math.Max(24, window.Height - totalButtonsHeight - 24);
+    }
+
     for (int i = 0; i < _buttons.Length; i++)
     {
       MenuButton button = _buttons[i];

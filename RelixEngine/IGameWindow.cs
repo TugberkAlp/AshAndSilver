@@ -6,6 +6,8 @@ public interface IGameWindow
   EngineColor BackgroundColor { get; set; }
   int Width { get; }
   int Height { get; }
+  bool IsFullscreen { get; }
+  void SetFullscreen(bool enabled);
   void Open();
   void Close();
   void Tick();

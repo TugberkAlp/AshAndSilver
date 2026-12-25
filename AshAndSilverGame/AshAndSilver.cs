@@ -17,6 +17,7 @@ public class AshAndSilver : GameEngine
 
   private const string InitialMapPath = "maps/test_house.json";
   private const string DialogueDataPath = "Assets/Data/dialogues.json";
+  private const string SettingsFileName = "settings.json";
 
   private readonly IGameWindow _window;
   private readonly WorldMapRenderer _mapRenderer = new();
@@ -29,6 +30,8 @@ public class AshAndSilver : GameEngine
   private readonly PauseMenuSession _pauseMenuSession;
   private readonly GameState _gameState;
   private readonly MenuState _menuState;
+  private readonly string _settingsPath;
+  private readonly GameSettings _settings;
   private CoopSessionCoordinator? _coopCoordinator;
   private GameStartMode _startMode = GameStartMode.SinglePlayer;
 
@@ -41,10 +44,13 @@ public class AshAndSilver : GameEngine
   private AshAndSilver(IGameWindow window) : base(window)
   {
     _window = window;
+    _settingsPath = Path.Combine(AppContext.BaseDirectory, SettingsFileName);
+    _settings = GameSettings.Load(_settingsPath);
+
     _dialogueProvider = new JsonDialogueProvider(DialogueDataPath);
     _playSession = new PlaySession(_dialogueProvider, LocalPlayerId);
     _dialogueSession = new DialogueSession(_dialogueProvider);
-    _pauseMenuSession = new PauseMenuSession();
+    _pauseMenuSession = new PauseMenuSession(_settings, ApplyFullscreenSetting, SaveSettings);
     _gameState = new GameState
     (_playSession,
      _dialogueSession,
@@ -57,6 +63,7 @@ public class AshAndSilver : GameEngine
   protected override void Initialize()
   {
     _window.BackgroundColor = EngineColor.Black;
+    ApplyFullscreenSetting(_settings.Fullscreen);
     _playSession.Initialize(InitialMapPath);
     UpdateCamera();
 
@@ -90,6 +97,15 @@ public class AshAndSilver : GameEngine
       }
       UpdateCamera();
     }
+  }
+
+  private void ApplyFullscreenSetting(bool enabled)
+  {
+    _window.SetFullscreen(enabled);
+  }
+  private void SaveSettings()
+  {
+    _settings.Save(_settingsPath);
   }
 
   private void StartGame()

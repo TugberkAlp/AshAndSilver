@@ -12,8 +12,10 @@ public class MonoGameWindow : IGameWindow
   public string Title { get; }
   public EngineColor BackgroundColor { get; set; } = EngineColor.Black;
   public bool IsOpen => _isOpen;
+  public bool IsFullscreen => _host?.IsFullscreen ?? _requestedFullscreen;
 
   private bool _isOpen;
+  private bool _requestedFullscreen;
   private InternalMonoGameHost? _host;
   private readonly RenderQueue _renderQueue = new();
   private readonly MonoGameInput _input = new();
@@ -31,10 +33,16 @@ public class MonoGameWindow : IGameWindow
     _actions = new ActionInputMapper(_input);
   }
 
+  public void SetFullscreen(bool enabled)
+  {
+    _requestedFullscreen = enabled;
+    _host?.RequestFullscreen(enabled);
+  }
+
   public void Open()
   {
     _isOpen = true;
-    _host = new InternalMonoGameHost(this, TargetFps);
+    _host = new InternalMonoGameHost(this, TargetFps, _requestedFullscreen);
     _host.StartHost();
   }
 
@@ -104,14 +112,19 @@ public class MonoGameWindow : IGameWindow
     private readonly Dictionary<string, Texture2D> _textureCache = new();
     private SpriteBatch? _spriteBatch;
     private Texture2D? _pixelTexture;
+    private volatile bool _desiredFullscreen;
 
-    public InternalMonoGameHost(MonoGameWindow owner, double targetFps)
+    public bool IsFullscreen => _graphics.IsFullScreen;
+
+    public InternalMonoGameHost(MonoGameWindow owner, double targetFps, bool initialFullscreen)
     {
       _owner = owner;
+      _desiredFullscreen = initialFullscreen;
       _graphics = new GraphicsDeviceManager(this);
       Window.Title = _owner.Title;
       _graphics.PreferredBackBufferWidth = _owner.Width;
       _graphics.PreferredBackBufferHeight = _owner.Height;
+      _graphics.IsFullScreen = initialFullscreen;
 
       // 60 FPS sabit zaman adımı ve VSync senkronu
       IsFixedTimeStep = true;
@@ -120,6 +133,11 @@ public class MonoGameWindow : IGameWindow
       IsMouseVisible = true;
 
       Exiting += (_, _) => _owner.Close();
+    }
+
+    public void RequestFullscreen(bool enabled)
+    {
+      _desiredFullscreen = enabled;
     }
 
     protected override void LoadContent()
@@ -196,6 +214,12 @@ public class MonoGameWindow : IGameWindow
 
     protected override void Draw(GameTime gameTime)
     {
+      if (_graphics.IsFullScreen != _desiredFullscreen)
+      {
+        _graphics.IsFullScreen = _desiredFullscreen;
+        _graphics.ApplyChanges();
+      }
+
       var bg = _owner.BackgroundColor;
       GraphicsDevice.Clear(new Color(bg.R, bg.G, bg.B, bg.A));
 
