@@ -112,7 +112,18 @@ public class AshAndSilver : GameEngine
       var scriptSource = new DialogueProviderScriptSource(_dialogueProvider);
       var dialogueManager = new CoopDialogueManager(scriptSource);
 
-      INetTransport transport = new TcpNetTransport(peerId, role);
+      Steamworks.SteamId? targetHostSteamId = null;
+      if (role == NetPeerRole.Client)
+      {
+        if (!TryResolveHostSteamId(out Steamworks.SteamId resolvedHostId))
+        {
+          _currentState = _gameState;
+          return;
+        }
+        targetHostSteamId = resolvedHostId;
+      }
+
+      INetTransport transport = new SteamNetTransport(role, targetHostSteamId);
       _coopCoordinator = new CoopSessionCoordinator(transport, _playSession, dialogueManager);
       _coopCoordinator.DialogueStateReceived += _gameState.ApplyRemoteDialogueState;
       _gameState.Coordinator = _coopCoordinator;
@@ -121,6 +132,59 @@ public class AshAndSilver : GameEngine
 
     UpdateCamera();
     _currentState = _gameState;
+  }
+
+  private static bool TryResolveHostSteamId(out Steamworks.SteamId hostSteamId)
+  {
+    hostSteamId = default;
+
+    // 1) Ortam değişkeni: ASH_HOST_STEAM_ID=7656119...
+    string? envValue = Environment.GetEnvironmentVariable("ASH_HOST_STEAM_ID");
+    if (TryParseSteamId(envValue, out hostSteamId))
+    {
+      return true;
+    }
+
+    // 2) Komut satırı argümanı: --host 7656119...
+    string[] args = Environment.GetCommandLineArgs();
+    for (int i = 0; i < args.Length - 1; i++)
+    {
+      if (string.Equals(args[i], "--host", StringComparison.OrdinalIgnoreCase) &&
+          TryParseSteamId(args[i + 1], out hostSteamId))
+      {
+        return true;
+      }
+    }
+
+    // 3) .exe yanındaki host_steam_id.txt
+    string filePath = Path.Combine(AppContext.BaseDirectory, "host_steam_id.txt");
+    if (File.Exists(filePath))
+    {
+      string content = File.ReadAllText(filePath).Trim();
+      if (TryParseSteamId(content, out hostSteamId))
+      {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private static bool TryParseSteamId(string? raw, out Steamworks.SteamId steamId)
+  {
+    steamId = default;
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+      return false;
+    }
+
+    if (ulong.TryParse(raw.Trim(), out ulong value) && value != 0)
+    {
+      steamId = value;
+      return true;
+    }
+
+    return false;
   }
 
   private void DisposeCoopSession()
@@ -205,16 +269,23 @@ public class AshAndSilver : GameEngine
       _ => "SOLO"
     };
 
-    if (_coopCoordinator == null)
+    CoopSessionCoordinator? coordinator = _coopCoordinator;
+    if (coordinator == null)
     {
       return $"MODE {modeLabel} - NET OFF";
     }
 
-    string peerInfo = _coopCoordinator.AssignedLocalPlayerId is int id
+    string peerInfo = coordinator.AssignedLocalPlayerId is int id
       ? $"PID {id}"
       : "PID -";
 
-    string status = _coopCoordinator.IsConnected ? "CONNECTED" : "DISCONNECTED";
-    return $"MODE {modeLabel} - {status} - {peerInfo}";
+    string extra = string.Empty;
+    if (_startMode == GameStartMode.HostCoop && Steamworks.SteamClient.IsValid)
+    {
+      extra = $" - SID {Steamworks.SteamClient.SteamId.Value}";
+    }
+
+    string status = coordinator.IsConnected ? "CONNECTED" : "DISCONNECTED";
+    return $"MODE {modeLabel} - {status} - {peerInfo}{extra}";
   }
 }
