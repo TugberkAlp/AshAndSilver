@@ -5,13 +5,41 @@ namespace RelixEngine;
 
 internal sealed class RenderQueue
 {
+  private enum CommandKind
+  {
+    Rectangle,
+    Sprite,
+    Text
+  }
+
   private readonly object _syncLock = new();
-  private List<RectangleCommand> _pendingRectangles = new();
-  private List<SpriteCommand> _pendingSprites = new();
-  private List<TextCommand> _pendingTexts = new();
-  private List<RectangleCommand> _activeRectangles = new();
-  private List<SpriteCommand> _activeSprites = new();
-  private List<TextCommand> _activeTexts = new();
+  private List<DrawCommand> _pendingCommands = new();
+  private List<DrawCommand> _activeCommands = new();
+
+  private readonly struct DrawCommand
+  {
+    public CommandKind Kind { get; }
+    public RectangleCommand Rectangle { get; }
+    public SpriteCommand Sprite { get; }
+    public TextCommand Text { get; }
+
+    private DrawCommand(CommandKind kind, RectangleCommand rect, SpriteCommand sprite, TextCommand text)
+    {
+      Kind = kind;
+      Rectangle = rect;
+      Sprite = sprite;
+      Text = text;
+    }
+
+    public static DrawCommand FromRectangle(RectangleCommand rect) =>
+      new(CommandKind.Rectangle, rect, default, default);
+
+    public static DrawCommand FromSprite(SpriteCommand sprite) =>
+      new(CommandKind.Sprite, default, sprite, default);
+
+    public static DrawCommand FromText(TextCommand text) =>
+      new(CommandKind.Text, default, default, text);
+  }
 
   private readonly struct RectangleCommand
   {
@@ -42,6 +70,7 @@ internal sealed class RenderQueue
     public int DstY { get; }
     public int DstWidth { get; }
     public int DstHeight { get; }
+    public EngineColor Tint { get; }
 
     public SpriteCommand(
       string texturePath,
@@ -52,7 +81,8 @@ internal sealed class RenderQueue
       int dstX,
       int dstY,
       int dstWidth,
-      int dstHeight)
+      int dstHeight,
+      EngineColor tint)
     {
       TexturePath = texturePath;
       SrcX = srcX;
@@ -63,6 +93,7 @@ internal sealed class RenderQueue
       DstY = dstY;
       DstWidth = dstWidth;
       DstHeight = dstHeight;
+      Tint = tint;
     }
   }
 
@@ -88,7 +119,7 @@ internal sealed class RenderQueue
   {
     lock (_syncLock)
     {
-      _pendingRectangles.Add(new RectangleCommand(x, y, width, height, color));
+      _pendingCommands.Add(DrawCommand.FromRectangle(new RectangleCommand(x, y, width, height, color)));
     }
   }
 
@@ -101,11 +132,12 @@ internal sealed class RenderQueue
     int dstX,
     int dstY,
     int dstWidth,
-    int dstHeight)
+    int dstHeight,
+    EngineColor tint)
   {
     lock (_syncLock)
     {
-      _pendingSprites.Add(new SpriteCommand(
+      _pendingCommands.Add(DrawCommand.FromSprite(new SpriteCommand(
         texturePath,
         srcX,
         srcY,
@@ -114,7 +146,8 @@ internal sealed class RenderQueue
         dstX,
         dstY,
         dstWidth,
-        dstHeight));
+        dstHeight,
+        tint)));
     }
   }
 
@@ -128,7 +161,7 @@ internal sealed class RenderQueue
     int safeScale = Math.Max(1, scale);
     lock (_syncLock)
     {
-      _pendingTexts.Add(new TextCommand(text, x, y, color, safeScale));
+      _pendingCommands.Add(DrawCommand.FromText(new TextCommand(text, x, y, color, safeScale)));
     }
   }
 
@@ -136,17 +169,8 @@ internal sealed class RenderQueue
   {
     lock (_syncLock)
     {
-      _activeSprites.Clear();
-      _activeSprites.AddRange(_pendingSprites);
-      _pendingSprites.Clear();
-
-      _activeRectangles.Clear();
-      _activeRectangles.AddRange(_pendingRectangles);
-      _pendingRectangles.Clear();
-
-      _activeTexts.Clear();
-      _activeTexts.AddRange(_pendingTexts);
-      _pendingTexts.Clear();
+      (_activeCommands, _pendingCommands) = (_pendingCommands, _activeCommands);
+      _pendingCommands.Clear();
     }
   }
 
@@ -155,46 +179,53 @@ internal sealed class RenderQueue
     Texture2D pixelTexture,
     Func<string, Texture2D?>? textureResolver = null)
   {
-    SpriteCommand[] spritesSnapshot;
-    RectangleCommand[] rectanglesSnapshot;
-    TextCommand[] textsSnapshot;
+    DrawCommand[] commandsSnapshot;
 
     lock (_syncLock)
     {
-      spritesSnapshot = _activeSprites.ToArray();
-      rectanglesSnapshot = _activeRectangles.ToArray();
-      textsSnapshot = _activeTexts.ToArray();
+      commandsSnapshot = _activeCommands.ToArray();
     }
 
     spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
-    for (int i = 0; i < spritesSnapshot.Length; i++)
+    for (int i = 0; i < commandsSnapshot.Length; i++)
     {
-      var spriteCmd = spritesSnapshot[i];
-      Texture2D? texture = textureResolver?.Invoke(spriteCmd.TexturePath);
-      if (texture == null)
+      DrawCommand cmd = commandsSnapshot[i];
+      switch (cmd.Kind)
       {
-        continue;
+        case CommandKind.Rectangle:
+          {
+            RectangleCommand rectCmd = cmd.Rectangle;
+            var rect = new Rectangle(rectCmd.X, rectCmd.Y, rectCmd.Width, rectCmd.Height);
+            var color = new Color(rectCmd.Color.R, rectCmd.Color.G, rectCmd.Color.B, rectCmd.Color.A);
+            spriteBatch.Draw(pixelTexture, rect, color);
+            break;
+          }
+
+        case CommandKind.Sprite:
+          {
+            SpriteCommand spriteCmd = cmd.Sprite;
+            Texture2D? texture = textureResolver?.Invoke(spriteCmd.TexturePath);
+            if (texture == null)
+            {
+              break;
+            }
+
+            var sourceRect = new Rectangle(spriteCmd.SrcX, spriteCmd.SrcY, spriteCmd.SrcWidth, spriteCmd.SrcHeight);
+            var destRect = new Rectangle(spriteCmd.DstX, spriteCmd.DstY, spriteCmd.DstWidth, spriteCmd.DstHeight);
+            var tintColor = new Color(spriteCmd.Tint.R, spriteCmd.Tint.G, spriteCmd.Tint.B, spriteCmd.Tint.A);
+            spriteBatch.Draw(texture, destRect, sourceRect, tintColor);
+            break;
+          }
+
+        case CommandKind.Text:
+          {
+            TextCommand textCmd = cmd.Text;
+            var color = new Color(textCmd.Color.R, textCmd.Color.G, textCmd.Color.B, textCmd.Color.A);
+            PixelFont5x9.DrawString(spriteBatch, pixelTexture, textCmd.Text, textCmd.X, textCmd.Y, color, textCmd.Scale);
+            break;
+          }
       }
-
-      var sourceRect = new Rectangle(spriteCmd.SrcX, spriteCmd.SrcY, spriteCmd.SrcWidth, spriteCmd.SrcHeight);
-      var destRect = new Rectangle(spriteCmd.DstX, spriteCmd.DstY, spriteCmd.DstWidth, spriteCmd.DstHeight);
-      spriteBatch.Draw(texture, destRect, sourceRect, Color.White);
-    }
-
-    for (int i = 0; i < rectanglesSnapshot.Length; i++)
-    {
-      var rectCmd = rectanglesSnapshot[i];
-      var rect = new Rectangle(rectCmd.X, rectCmd.Y, rectCmd.Width, rectCmd.Height);
-      var color = new Color(rectCmd.Color.R, rectCmd.Color.G, rectCmd.Color.B, rectCmd.Color.A);
-      spriteBatch.Draw(pixelTexture, rect, color);
-    }
-
-    for (int i = 0; i < textsSnapshot.Length; i++)
-    {
-      var textCmd = textsSnapshot[i];
-      var color = new Color(textCmd.Color.R, textCmd.Color.G, textCmd.Color.B, textCmd.Color.A);
-      PixelFont5x9.DrawString(spriteBatch, pixelTexture, textCmd.Text, textCmd.X, textCmd.Y, color, textCmd.Scale);
     }
 
     spriteBatch.End();
@@ -289,6 +320,7 @@ internal sealed class RenderQueue
       ['\''] = ["00100", "00100", "01000", "00000", "00000", "00000", "00000", "00000", "00000"],
       ['"'] = ["01010", "01010", "00000", "00000", "00000", "00000", "00000", "00000", "00000"],
       ['-'] = ["00000", "00000", "00000", "11111", "00000", "00000", "00000", "00000", "00000"],
+      ['+'] = ["00000", "00100", "00100", "11111", "00100", "00100", "00000", "00000", "00000"],
       ['/'] = ["00001", "00010", "00010", "00100", "01000", "01000", "10000", "00000", "00000"],
       ['('] = ["00010", "00100", "01000", "01000", "01000", "00100", "00010", "00000", "00000"],
       [')'] = ["01000", "00100", "00010", "00010", "00010", "00100", "01000", "00000", "00000"]

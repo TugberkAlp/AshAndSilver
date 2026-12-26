@@ -84,7 +84,8 @@ namespace AshAndSilver.World
                 dstX,
                 dstY,
                 scaledW,
-                scaledH);
+                scaledH,
+                EngineColor.White);
             }
             else if (!string.IsNullOrWhiteSpace(_fallbackTilesetTexturePath))
             {
@@ -107,7 +108,8 @@ namespace AshAndSilver.World
                 dstX,
                 dstY,
                 scaledTileSize,
-                scaledTileSize);
+                scaledTileSize,
+                EngineColor.White);
             }
           }
         }

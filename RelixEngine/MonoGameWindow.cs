@@ -86,7 +86,8 @@ public class MonoGameWindow : IGameWindow
     int dstX,
     int dstY,
     int dstWidth,
-    int dstHeight)
+    int dstHeight,
+    EngineColor tint)
   {
     _renderQueue.EnqueueSprite(
       texturePath,
@@ -97,7 +98,8 @@ public class MonoGameWindow : IGameWindow
       dstX,
       dstY,
       dstWidth,
-      dstHeight);
+      dstHeight,
+      tint);
   }
 
   public void QueueText(string text, int x, int y, EngineColor color, int scale = 2)

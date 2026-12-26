@@ -58,6 +58,9 @@ public sealed class PlaySession
   private readonly Dictionary<string, WorldInstance> _worlds = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<int, PortalState> _portalStates = new();
   private readonly int _localPlayerId;
+  private readonly Storage.CharacterProfileStore _profileStore = new();
+  private readonly CharacterAppearanceCatalog _appearanceCatalog = new();
+  private Models.CharacterProfile _activeProfile;
 
   private string? _activeWorldKey;
 
@@ -80,10 +83,13 @@ public sealed class PlaySession
   {
     _dialogueProvider = dialogueProvider;
     _localPlayerId = localPlayerId;
+   _activeProfile = _profileStore.LoadOrCreateDefault("default");
   }
 
   public void Initialize(string initialMapPath)
   {
+    _activeProfile = _profileStore.LoadOrCreateDefault("default");
+
     _worlds.Clear();
     _portalStates.Clear();
     _nextNpcEntityId = 100;
@@ -176,7 +182,8 @@ public sealed class PlaySession
               dstX,
               dstY,
               scaledW,
-              scaledH)));
+              scaledH,
+              EngineColor.White)));
         }
       }
     }
@@ -199,7 +206,9 @@ public sealed class PlaySession
           entity.ColliderWidth,
           collisionHeight: entity.ColliderHeight,
           cameraX: camera.X,
-          cameraY: camera.Y)));
+          cameraY: camera.Y,
+          profile: entity is Player ? _activeProfile : null,
+          appearanceCatalog: entity is Player ? _appearanceCatalog: null)));
     }
 
     foreach (DepthRenderItem item in drawItems

@@ -4,6 +4,7 @@ using AshAndSilverGame.Net;
 using AshAndSilverGame.Rendering;
 using AshAndSilverGame.Sessions;
 using AshAndSilverGame.States;
+using AshAndSilverGame.Storage;
 using Microsoft.Xna.Framework;
 using RelixEngine;
 
@@ -31,6 +32,9 @@ public class AshAndSilver : GameEngine
   private readonly PauseMenuSession _pauseMenuSession;
   private readonly GameState _gameState;
   private readonly MenuState _menuState;
+  private readonly CharacterProfileStore _profileStore = new();
+  private readonly CharacterAppearanceCatalog _appearanceCatalog = new();
+  private readonly CharacterCreationState _characterCreationState;
   private readonly string _settingsPath;
   private readonly GameSettings _settings;
   private CoopSessionCoordinator? _coopCoordinator;
@@ -57,7 +61,13 @@ public class AshAndSilver : GameEngine
      _dialogueSession,
      _pauseMenuSession
      );
-    _menuState = new MenuState(StartGame, _window.Input, OpenSettingsFromMenu);
+    var menuState = new MenuState(OpenCharacterCreation, _window.Input, OpenSettingsFromMenu);
+    _characterCreationState = new CharacterCreationState(
+      _profileStore,
+      _appearanceCatalog,
+      onConfirmStart: mode => StartGame(mode),
+      onCancel: () => _currentState = menuState);
+    _menuState = menuState;
     _currentState = _menuState;
   }
 
@@ -301,7 +311,9 @@ public class AshAndSilver : GameEngine
     }
 
     // debug hud
-    if (!ReferenceEquals(_currentState, _menuState) && _settings.ShowNetHud)
+    if (!ReferenceEquals(_currentState, _menuState) &&
+        !ReferenceEquals(_currentState, _characterCreationState) &&
+        _settings.ShowNetHud)
     {
       string hudText = BuildNetHudText();
       _window.QueueRectangle(8, 8, hudText.Length * 6 * 2 + 12, 24, new EngineColor(12, 16, 24, 210));
@@ -340,5 +352,10 @@ public class AshAndSilver : GameEngine
   private void OpenSettingsFromMenu()
   {
     _pauseMenuSession.OpenSettingsDirect(closeMenuOnBack: true);
+  }
+  private void OpenCharacterCreation(GameStartMode mode)
+  {
+    _characterCreationState.Begin(mode);
+    _currentState = _characterCreationState;
   }
 }

@@ -1,4 +1,5 @@
 using AshAndSilverGame.Entities;
+using AshAndSilverGame.Models;
 using RelixEngine;
 
 namespace AshAndSilverGame.Rendering;
@@ -40,7 +41,9 @@ public sealed class PlayerRenderer
     float? visualWorldWidth = null,
     float? visualWorldHeight = null,
     float cameraX = 0f,
-    float cameraY = 0f)
+    float cameraY = 0f,
+    CharacterProfile? profile = null,
+    CharacterAppearanceCatalog? appearanceCatalog = null)
   {
     bool isNpc = entity is Npc npc && !string.IsNullOrWhiteSpace(npc.SpritePath);
     string activeSpritePath = isNpc
@@ -96,7 +99,31 @@ public sealed class PlayerRenderer
       dstX,
       dstY,
       dstWidth,
-      dstHeight);
+      dstHeight,
+      EngineColor.White);
+
+    if (!isNpc && entity is Player && profile != null && appearanceCatalog != null)
+    {
+      profile.Normalize();
+      string hairMaskPath = appearanceCatalog.ResolveHairMaskPath(profile.HairStyleId);
+      var hairTint = new EngineColor(
+        (byte)profile.HairColorRgb.R,
+        (byte)profile.HairColorRgb.G,
+        (byte)profile.HairColorRgb.B,
+        255);
+
+      window.QueueSprite(
+        hairMaskPath,
+        srcX,
+        srcY,
+        frameWidth,
+        frameHeight,
+        dstX,
+        dstY,
+        dstWidth,
+        dstHeight,
+        hairTint);
+    }
   }
 
   private static int GetRowIndexForDirection(FacingDirection direction)
