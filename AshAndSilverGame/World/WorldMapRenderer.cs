@@ -14,12 +14,33 @@ namespace AshAndSilver.World
       _fallbackTilesetColumns = tilesetColumns > 0 ? tilesetColumns : 1;
     }
 
+    public void DrawGroundLayers(
+      IGameWindow window,
+      WorldMap map,
+      float renderScale = 1f,
+      int cameraX = 0,
+      int cameraY = 0)
+    {
+      DrawInternal(window, map, renderScale, cameraX, cameraY, skipDepthSortedLayers: true);
+    }
+
     public void Draw(
       IGameWindow window,
       WorldMap map,
       float renderScale = 1f,
       int cameraX = 0,
       int cameraY = 0)
+    {
+      DrawInternal(window, map, renderScale, cameraX, cameraY, skipDepthSortedLayers: false);
+    }
+
+    private void DrawInternal(
+      IGameWindow window,
+      WorldMap map,
+      float renderScale,
+      int cameraX,
+      int cameraY,
+      bool skipDepthSortedLayers)
     {
       if (window == null || map == null)
       {
@@ -31,6 +52,11 @@ namespace AshAndSilver.World
 
       foreach (TileLayerData layer in map.Layers)
       {
+        if (skipDepthSortedLayers && layer.DepthSort)
+        {
+          continue;
+        }
+
         for (int row = 0; row < layer.Height; row++)
         {
           for (int col = 0; col < layer.Width; col++)

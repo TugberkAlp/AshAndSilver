@@ -32,13 +32,15 @@ namespace RelixEngine.World
     public int Width { get; }
     public int Height { get; }
     public int[] TileIndices { get; }
+    public bool DepthSort { get; }
 
-    public TileLayerData(string name, int width, int height, int[] tileIndices)
+    public TileLayerData(string name, int width, int height, int[] tileIndices, bool depthSort = false)
     {
       Name = name;
       Width = width;
       Height = height;
       TileIndices = tileIndices;
+      DepthSort = depthSort;
     }
 
     public int GetTileIndex(int col, int row)

@@ -35,6 +35,9 @@ public sealed class PlaySession
     float MoveX,
     float MoveY,
     uint Sequence);
+
+  private readonly record struct DepthRenderItem(float SortY, int TieBreaker, Action Draw);
+
   private sealed class WorldInstance
   {
     public required string MapKey { get; init; }
@@ -132,23 +135,78 @@ public sealed class PlaySession
 
     if (mapRenderer != null)
     {
-      mapRenderer.Draw(window, world.Map, renderScale, cameraScreenX, cameraScreenY);
+      mapRenderer.DrawGroundLayers(window, world.Map, renderScale, cameraScreenX, cameraScreenY);
     }
 
-    foreach (Entity entity in world.Entities.OrderBy(e => e.Y))
+    var drawItems = new List<DepthRenderItem>();
+    int tileSize = world.Map.TileSize;
+
+    foreach (TileLayerData layer in world.Map.Layers)
+    {
+      if (!layer.DepthSort)
+      {
+        continue;
+      }
+
+      for (int row = 0; row < layer.Height; row++)
+      {
+        for (int col = 0; col < layer.Width; col++)
+        {
+          int gid = layer.GetTileId(col, row);
+          if (gid <= 0 || !world.Map.ResolvedTiles.TryGetValue(gid, out ResolvedTileDef? tileDef))
+          {
+            continue;
+          }
+
+          float baseY = (row + 1) * tileSize;
+          int scaledW = (int)(tileDef.Width * renderScale);
+          int scaledH = (int)(tileDef.Height * renderScale);
+          int dstX = (int)(col * tileSize * renderScale) - cameraScreenX;
+          int dstY = (int)(baseY * renderScale) - scaledH - cameraScreenY;
+
+          drawItems.Add(new DepthRenderItem(
+            SortY: baseY,
+            TieBreaker: 0,
+            Draw: () => window.QueueSprite(
+              tileDef.TexturePath,
+              tileDef.SrcX,
+              tileDef.SrcY,
+              tileDef.Width,
+              tileDef.Height,
+              dstX,
+              dstY,
+              scaledW,
+              scaledH)));
+        }
+      }
+    }
+
+    foreach (Entity entity in world.Entities)
     {
       if (entity is Player p && p.Id != _localPlayerId && p.Id != _focusPlayerId && FindWorldOfEntity(p) != world)
       {
         continue;
       }
-      playerRenderer.Draw(
-        window,
-        entity,
-        renderScale,
-        entity.ColliderWidth,
-        collisionHeight: entity.ColliderHeight,
-        cameraX: camera.X,
-        cameraY: camera.Y);
+
+      float sortY = entity.GetCollisionBox().Bottom;
+      drawItems.Add(new DepthRenderItem(
+        SortY: sortY,
+        TieBreaker: 1,
+        Draw: () => playerRenderer.Draw(
+          window,
+          entity,
+          renderScale,
+          entity.ColliderWidth,
+          collisionHeight: entity.ColliderHeight,
+          cameraX: camera.X,
+          cameraY: camera.Y)));
+    }
+
+    foreach (DepthRenderItem item in drawItems
+      .OrderBy(d => d.SortY)
+      .ThenBy(d => d.TieBreaker))
+    {
+      item.Draw();
     }
   }
 
@@ -248,6 +306,11 @@ public sealed class PlaySession
       deltaY,
       obstacles);
 
+    float maxX = MathF.Max(0f, (world.Map.WidthInTiles * world.Map.TileSize) - player.ColliderWidth);
+    float maxY = MathF.Max(0f, (world.Map.HeightInTiles * world.Map.TileSize) - player.ColliderHeight);
+    resolvedX = Math.Clamp(resolvedX, 0f, maxX);
+    resolvedY = Math.Clamp(resolvedY, 0f, maxY);
+
     player.X = resolvedX;
     player.Y = resolvedY;
   }
@@ -281,7 +344,6 @@ public sealed class PlaySession
         continue;
       }
 
-      //WorldInstance targetWorld = GetOrCreateWorld(portal.TargetMap);
       WorldInstance? targetWorld = ResolveOrLoadWorldByKey(portal.TargetMap);
       if (targetWorld == null)
       {
@@ -589,6 +651,7 @@ public sealed class PlaySession
       }
     }
   }
+
   public void ApplyPlayerInputFrame(PlayerInputFrame frame, float deltaTime)
   {
     Player? player = FindPlayerById(frame.PlayerId);
@@ -621,6 +684,11 @@ public sealed class PlaySession
       deltaX,
       deltaY,
       obstacles);
+
+    float maxX = MathF.Max(0f, (world.Map.WidthInTiles * world.Map.TileSize) - player.ColliderWidth);
+    float maxY = MathF.Max(0f, (world.Map.HeightInTiles * world.Map.TileSize) - player.ColliderHeight);
+    resolvedX = Math.Clamp(resolvedX, 0f, maxX);
+    resolvedY = Math.Clamp(resolvedY, 0f, maxY);
 
     player.X = resolvedX;
     player.Y = resolvedY;

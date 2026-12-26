@@ -86,9 +86,13 @@ namespace RelixEngine.World
             {
               ParseNpcSpawnsFromObjectLayer(layer, npcSpawns);
             }
+            else if (IsCollisionObjectLayer(objectLayerName, layer))
+            {
+              ParseCollidersFromObjectLayer(layer, tileSize, colliders);
+            }
             else
             {
-              ParsePortalsFromObjectLayer(layer, tileSize, portals);
+              ParsePortalsAndCollidersFromObjectLayer(layer, tileSize, portals, colliders);
             }
 
             continue;
@@ -117,7 +121,8 @@ namespace RelixEngine.World
             continue;
           }
 
-          bool layerHasCollision = HasCollisionProperty(layer);
+          bool layerHasCollision = HasBoolProperty(layer, "collision");
+          bool layerDepthSort = HasBoolProperty(layer, "depthSort") || HasBoolProperty(layer, "ysort");
 
           int[] tileIndices = new int[layerWidth * layerHeight];
           int i = 0;
@@ -137,13 +142,25 @@ namespace RelixEngine.World
               float worldX = col * tileSize;
               float worldY = row * tileSize;
 
-              colliders.Add(new WorldRect(worldX, worldY, tileSize, tileSize));
+              if (resolvedTiles.TryGetValue(gid, out ResolvedTileDef? tileDef) &&
+                  (tileDef.Width > tileSize || tileDef.Height > tileSize))
+              {
+                float rectW = tileDef.Width;
+                float rectH = Math.Min(tileDef.Height, tileSize * 3f);
+                float rectX = worldX;
+                float rectY = ((row + 1) * tileSize) - rectH;
+                colliders.Add(new WorldRect(rectX, rectY, rectW, rectH));
+              }
+              else
+              {
+                colliders.Add(new WorldRect(worldX, worldY, tileSize, tileSize));
+              }
             }
 
             i++;
           }
 
-          layers.Add(new TileLayerData(layerName, layerWidth, layerHeight, tileIndices));
+          layers.Add(new TileLayerData(layerName, layerWidth, layerHeight, tileIndices, layerDepthSort));
         }
       }
 
@@ -159,10 +176,23 @@ namespace RelixEngine.World
           npcSpawns);
     }
 
-    private static void ParsePortalsFromObjectLayer(
+    private static bool IsCollisionObjectLayer(string layerName, JsonElement layer)
+    {
+      if (HasBoolProperty(layer, "collision"))
+      {
+        return true;
+      }
+
+      return layerName.Equals("collision", StringComparison.OrdinalIgnoreCase) ||
+             layerName.Equals("collisions", StringComparison.OrdinalIgnoreCase) ||
+             layerName.Equals("collider", StringComparison.OrdinalIgnoreCase) ||
+             layerName.Equals("colliders", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ParseCollidersFromObjectLayer(
       JsonElement layer,
       int tileSize,
-      List<MapPortal> portals)
+      List<WorldRect> colliders)
     {
       if (!layer.TryGetProperty("objects", out JsonElement objectsElement) ||
           objectsElement.ValueKind != JsonValueKind.Array)
@@ -172,21 +202,52 @@ namespace RelixEngine.World
 
       foreach (JsonElement obj in objectsElement.EnumerateArray())
       {
-        string? targetMap = GetStringProperty(obj, "targetMap");
-        if (string.IsNullOrWhiteSpace(targetMap))
-        {
-          continue;
-        }
-
         float x = obj.TryGetProperty("x", out JsonElement xProp) ? xProp.GetSingle() : 0f;
         float y = obj.TryGetProperty("y", out JsonElement yProp) ? yProp.GetSingle() : 0f;
         float w = obj.TryGetProperty("width", out JsonElement wProp) ? wProp.GetSingle() : tileSize;
         float h = obj.TryGetProperty("height", out JsonElement hProp) ? hProp.GetSingle() : tileSize;
 
-        float spawnX = GetFloatProperty(obj, "spawnX", x);
-        float spawnY = GetFloatProperty(obj, "spawnY", y);
+        if (w <= 0f || h <= 0f)
+        {
+          continue;
+        }
 
-        portals.Add(new MapPortal(new WorldRect(x, y, w, h), targetMap, spawnX, spawnY));
+        colliders.Add(new WorldRect(x, y, w, h));
+      }
+    }
+
+    private static void ParsePortalsAndCollidersFromObjectLayer(
+      JsonElement layer,
+      int tileSize,
+      List<MapPortal> portals,
+      List<WorldRect> colliders)
+    {
+      if (!layer.TryGetProperty("objects", out JsonElement objectsElement) ||
+          objectsElement.ValueKind != JsonValueKind.Array)
+      {
+        return;
+      }
+
+      foreach (JsonElement obj in objectsElement.EnumerateArray())
+      {
+        float x = obj.TryGetProperty("x", out JsonElement xProp) ? xProp.GetSingle() : 0f;
+        float y = obj.TryGetProperty("y", out JsonElement yProp) ? yProp.GetSingle() : 0f;
+        float w = obj.TryGetProperty("width", out JsonElement wProp) ? wProp.GetSingle() : tileSize;
+        float h = obj.TryGetProperty("height", out JsonElement hProp) ? hProp.GetSingle() : tileSize;
+
+        string? targetMap = GetStringProperty(obj, "targetMap");
+        if (!string.IsNullOrWhiteSpace(targetMap))
+        {
+          float spawnX = GetFloatProperty(obj, "spawnX", x);
+          float spawnY = GetFloatProperty(obj, "spawnY", y);
+          portals.Add(new MapPortal(new WorldRect(x, y, w, h), targetMap, spawnX, spawnY));
+          continue;
+        }
+
+        if (HasBoolProperty(obj, "collision") && w > 0f && h > 0f)
+        {
+          colliders.Add(new WorldRect(x, y, w, h));
+        }
       }
     }
 
@@ -199,6 +260,7 @@ namespace RelixEngine.World
       {
         return;
       }
+
       foreach (JsonElement obj in objectsElement.EnumerateArray())
       {
         string? npcKey = GetStringProperty(obj, "npcKey");
@@ -352,7 +414,7 @@ namespace RelixEngine.World
             }
           }
 
-          if (HasCollisionProperty(tileObj))
+          if (HasBoolProperty(tileObj, "collision"))
           {
             def.CollisionLocalIds.Add(localId);
           }
@@ -424,7 +486,6 @@ namespace RelixEngine.World
         int imgW = def.TileWidth > 0 ? def.TileWidth : 16;
         int imgH = def.TileHeight > 0 ? def.TileHeight : 16;
 
-        // Görsel boyutunu doğrudan dosyadan okuyarak house.png gibi farklı ebatları koruyoruz
         if (TryGetPngDimensions(imagePath, out int pngW, out int pngH))
         {
           imgW = pngW;
@@ -497,7 +558,6 @@ namespace RelixEngine.World
           return false;
         }
 
-        // PNG imzası: 89 50 4E 47 0D 0A 1A 0A, IHDR genişlik/yükseklik 16..23 baytlarında big-endian
         if (header[0] != 0x89 || header[1] != 0x50 || header[2] != 0x4E || header[3] != 0x47)
         {
           return false;
@@ -513,7 +573,7 @@ namespace RelixEngine.World
       }
     }
 
-    private static bool HasCollisionProperty(JsonElement element)
+    private static bool HasBoolProperty(JsonElement element, string propName)
     {
       if (!element.TryGetProperty("properties", out JsonElement propsElement) ||
           propsElement.ValueKind != JsonValueKind.Array)
@@ -523,13 +583,24 @@ namespace RelixEngine.World
 
       foreach (JsonElement prop in propsElement.EnumerateArray())
       {
-        string? propName = prop.TryGetProperty("name", out JsonElement nameProp)
+        string? name = prop.TryGetProperty("name", out JsonElement nameProp)
             ? nameProp.GetString()
             : null;
 
-        if (propName == "collision" &&
-            prop.TryGetProperty("value", out JsonElement valProp) &&
-            valProp.ValueKind == JsonValueKind.True)
+        if (!string.Equals(name, propName, StringComparison.OrdinalIgnoreCase) ||
+            !prop.TryGetProperty("value", out JsonElement valProp))
+        {
+          continue;
+        }
+
+        if (valProp.ValueKind == JsonValueKind.True)
+        {
+          return true;
+        }
+
+        if (valProp.ValueKind == JsonValueKind.String &&
+            bool.TryParse(valProp.GetString(), out bool parsed) &&
+            parsed)
         {
           return true;
         }
