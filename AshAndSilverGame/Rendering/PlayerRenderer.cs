@@ -6,10 +6,14 @@ namespace AshAndSilverGame.Rendering;
 public sealed class PlayerRenderer
 {
   private const string DefaultSpritePath = "Assets/Sprites/Player/player_walk.png";
-  private const int DefaultFrameSize = 32;
+  private const int DefaultFrameWidth = 16;
+  private const int DefaultFrameHeight = 32;
+  private const float DefaultVisualWorldWidth = 32f;
+  private const float DefaultVisualWorldHeight = 32f;
+  private const int FrameColumns = 2;
   private const int MinValidFrameSize = 1;
-  private const float BreathHeightRatio = 0.04f; // Yüksekliğin %4'ü kadar kabarma
-  private const float BreathWidthRatio = 0.02f;  // Genişliğin %2'si kadar açılma
+  private const float BreathHeightRatio = 0.04f;
+  private const float BreathWidthRatio = 0.02f;
   private const float HalfFactor = 0.5f;
   private const float MinBreathThreshold = 0f;
 
@@ -19,8 +23,8 @@ public sealed class PlayerRenderer
 
   public PlayerRenderer(
     string spritePath = DefaultSpritePath,
-    int frameWidth = DefaultFrameSize,
-    int frameHeight = DefaultFrameSize)
+    int frameWidth = DefaultFrameWidth,
+    int frameHeight = DefaultFrameHeight)
   {
     _spritePath = spritePath;
     _frameWidth = frameWidth;
@@ -38,26 +42,27 @@ public sealed class PlayerRenderer
     float cameraX = 0f,
     float cameraY = 0f)
   {
-    string activeSpritePath = entity is Npc npc && !string.IsNullOrWhiteSpace(npc.SpritePath)
-      ? npc.SpritePath
+    bool isNpc = entity is Npc npc && !string.IsNullOrWhiteSpace(npc.SpritePath);
+    string activeSpritePath = isNpc
+      ? ((Npc)entity).SpritePath!
       : _spritePath;
 
-    int frameWidth = entity.SpriteFrameWidth >= MinValidFrameSize
+    int frameWidth = isNpc && entity.SpriteFrameWidth >= MinValidFrameSize
       ? entity.SpriteFrameWidth
       : _frameWidth;
 
-    int frameHeight = entity.SpriteFrameHeight >= MinValidFrameSize
+    int frameHeight = isNpc && entity.SpriteFrameHeight >= MinValidFrameSize
       ? entity.SpriteFrameHeight
       : _frameHeight;
 
-    int srcX = entity.AnimationFrame * frameWidth;
+    int col = Math.Abs(entity.AnimationFrame) % FrameColumns;
+    int srcX = col * frameWidth;
     int srcY = GetRowIndexForDirection(entity.Direction) * frameHeight;
 
-    float worldWidth = visualWorldWidth ?? frameWidth;
-    float worldHeight = visualWorldHeight ?? frameHeight;
+    float worldWidth = visualWorldWidth ?? DefaultVisualWorldWidth;
+    float worldHeight = visualWorldHeight ?? DefaultVisualWorldHeight;
     float boxHeight = collisionHeight ?? collisionWidth;
 
-    // Çarpışma kutusunu yatayda ortalayıp dikeyde ayak kutusunun tabanına oturtur
     float offsetXWorld = (worldWidth - collisionWidth) * HalfFactor;
     float offsetYWorld = worldHeight - boxHeight;
 
