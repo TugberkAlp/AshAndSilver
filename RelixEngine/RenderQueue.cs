@@ -294,7 +294,8 @@ internal sealed class RenderQueue
       [')'] = ["01000", "00100", "00010", "00010", "00010", "00100", "01000", "00000", "00000"]
     };
 
-    private static readonly string[] FallbackGlyph = ["11111", "10001", "10101", "10001", "10101", "10001", "11111"];
+    private static readonly string[] FallbackGlyph = ["11111", "10001", "10101", "10001", "10101", "10001", "11111", "00000",
+      "00000"];
 
     public static void DrawString(
       SpriteBatch spriteBatch,
@@ -327,10 +328,12 @@ internal sealed class RenderQueue
         }
 
         string[] pattern = ResolveGlyph(ch);
-        for (int row = 0; row < GlyphHeight; row++)
+        int rowCount = Math.Min(GlyphHeight, pattern.Length);
+        for (int row = 0; row < rowCount; row++)
         {
           string rowBits = pattern[row];
-          for (int col = 0; col < GlyphWidth; col++)
+          int colCount = Math.Min(GlyphWidth, rowBits.Length);
+          for (int col = 0; col < colCount; col++)
           {
             if (rowBits[col] == '1')
             {
@@ -343,7 +346,6 @@ internal sealed class RenderQueue
             }
           }
         }
-
         cursorX += stepX;
       }
     }
