@@ -81,7 +81,7 @@ public class AshAndSilver : GameEngine
 
     if (_pauseMenuSession.IsOpen)
     {
-      if(escapeJustPressed)
+      if (escapeJustPressed)
       {
         _pauseMenuSession.Close();
         return;
@@ -150,7 +150,8 @@ public class AshAndSilver : GameEngine
       {
         if (!TryResolveHostSteamId(out Steamworks.SteamId resolvedHostId))
         {
-          _currentState = _gameState;
+          _menuState.SetStatusMessage("HOST STEAM ID BULUNAMADI");
+          _currentState = _menuState;
           return;
         }
         targetHostSteamId = resolvedHostId;
@@ -165,6 +166,7 @@ public class AshAndSilver : GameEngine
 
     UpdateCamera();
     _currentState = _gameState;
+    _menuState.SetStatusMessage(null);
   }
 
   private static bool TryResolveHostSteamId(out Steamworks.SteamId hostSteamId)

@@ -13,6 +13,7 @@ public sealed class MenuState : IGameState
   private const string HostCoopLabel = "ODA KUR (HOST)";
   private const string JoinCoopLabel = "KATIL (JOIN)";
   private const string SettingsLabel = "AYARLAR";
+  private string? _statusMessage;
 
   private const int TitleScale = 4;
   private const int ButtonScale = 2;
@@ -33,6 +34,8 @@ public sealed class MenuState : IGameState
   private static readonly EngineColor ButtonNormalBorder = new(130, 142, 164, 255);
   private static readonly EngineColor ButtonHoverBorder = new(220, 230, 248, 255);
   private static readonly EngineColor ButtonTextColor = new(240, 245, 255, 255);
+  private static readonly EngineColor WarningTextColor = new(255, 190, 95, 255);
+  private const int WarningScale = 1;
 
   private readonly Action<GameStartMode> _onStartGame;
   private readonly Action? _onOpenSettings;
@@ -80,6 +83,11 @@ public sealed class MenuState : IGameState
     }
   }
 
+  public void SetStatusMessage(string? message)
+  {
+    _statusMessage = string.IsNullOrWhiteSpace(message) ? null : message;
+  }
+
   public void Render(
     IGameWindow window,
     WorldMapRenderer? mapRenderer,
@@ -111,6 +119,13 @@ public sealed class MenuState : IGameState
       button.X = centerX - (ButtonWidth / 2);
       button.Y = startY + (i * (ButtonHeight + ButtonSpacing));
       RenderButton(window, button);
+    }
+    if (!string.IsNullOrEmpty(_statusMessage))
+    {
+      int warningWidth = _statusMessage.Length * GlyphBaseWidth * WarningScale;
+      int warningX = centerX - (warningWidth / 2);
+      int warningY = startY + totalButtonsHeight + 18;
+      window.QueueText(_statusMessage, warningX, warningY, WarningTextColor, WarningScale);
     }
   }
 
