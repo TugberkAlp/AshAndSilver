@@ -189,6 +189,15 @@ public sealed class CharacterCreationState : IGameState
     string bodyPath = "Assets/Sprites/Player/player_walk.png";
     string hairMaskPath = _appearanceCatalog.ResolveHairMaskPath(_profile.HairStyleId);
 
+    // Ayak alti golgesi (64x128 onizleme sprite'inin altina hizali)
+    int shadowW = 34;
+    int shadowH = 8;
+    int shadowX = spriteDstX + ((64 - shadowW) / 2);
+    int shadowY = spriteDstY + 122;
+
+    window.QueueRectangle(shadowX, shadowY + 1, shadowW, shadowH - 2, new EngineColor(8, 11, 16, 110));
+    window.QueueRectangle(shadowX + 4, shadowY, shadowW - 8, shadowH, new EngineColor(8, 11, 16, 165));
+
     window.QueueSprite(
       bodyPath,
       0, srcY, 16, 32,

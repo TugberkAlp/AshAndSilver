@@ -90,6 +90,18 @@ public sealed class PlayerRenderer
     int dstWidth = (int)MathF.Round(drawWidthWorld * renderScale);
     int dstHeight = (int)MathF.Round(drawHeightWorld * renderScale);
 
+    // Oyuncu ayak alti golgesi
+    int shadowW = Math.Max(12, dstWidth / 2);
+    int shadowH = Math.Max(4, dstHeight / 16);
+    int shadowX = dstX + ((dstWidth - shadowW) / 2);
+    int verticalOffsetPx = entity.Direction is FacingDirection.Up or FacingDirection.Down
+        ? -Math.Max(2, (int)MathF.Round(3f * (renderScale / 2f)))
+        : 0;
+
+    int shadowY = dstY + dstHeight - shadowH - 1 + verticalOffsetPx;
+
+    window.QueueRectangle(shadowX, shadowY, shadowW, shadowH, new EngineColor(8, 11, 16, 135));
+
     window.QueueSprite(
       activeSpritePath,
       srcX,
