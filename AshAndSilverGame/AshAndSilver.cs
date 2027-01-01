@@ -41,6 +41,7 @@ public class AshAndSilver : GameEngine
   private readonly string _settingsPath;
   private readonly GameSettings _settings;
   private CoopSessionCoordinator? _coopCoordinator;
+  private Action<int>? _onAssignedLocalPlayerId;
   private GameStartMode _startMode = GameStartMode.SinglePlayer;
   private CharacterSaveData? _selectedCharacter;
 
@@ -75,7 +76,7 @@ public class AshAndSilver : GameEngine
       },
       onOpenCreateCharacter: (worldId, worldName, steamId, mode, existing) =>
       {
-        _characterCreationState!.Begin(mode, worldId, steamId, existing);
+        _characterCreationState!.Begin(mode, worldId, steamId, existing, isEditingExisting: false);
         _currentState = _characterCreationState!;
       },
       onBack: () => _currentState = _menuState);
@@ -123,7 +124,7 @@ public class AshAndSilver : GameEngine
 
   protected override void Update(float deltaTime)
   {
-    if(Steamworks.SteamClient.IsValid)
+    if (Steamworks.SteamClient.IsValid)
     {
       Steamworks.SteamClient.RunCallbacks();
     }
@@ -161,6 +162,8 @@ public class AshAndSilver : GameEngine
     {
       if (_pauseMenuSession.ShouldExitToMenu)
       {
+        SaveCurrentCharacterProgress();
+        DisposeCoopSession();
         _startMode = GameStartMode.SinglePlayer;
         _pauseMenuSession.ResetExitRequest();
         _currentState = _menuState;
@@ -168,6 +171,18 @@ public class AshAndSilver : GameEngine
       }
       UpdateCamera();
     }
+  }
+
+  private void SaveCurrentCharacterProgress()
+  {
+    CharacterSaveData? updated = _playSession.BuildUpdatedCharacterSave();
+    if (updated == null || updated.OwnerSteamId == 0)
+    {
+      return;
+    }
+
+    _selectedCharacter = updated;
+    _worldCharacterStore.SaveCharacter(updated);
   }
 
   private void ApplyFullscreenSetting(bool enabled)
@@ -215,13 +230,39 @@ public class AshAndSilver : GameEngine
       INetTransport transport = new SteamNetTransport(role, targetHostSteamId);
       _coopCoordinator = new CoopSessionCoordinator(transport, _playSession, dialogueManager);
       _coopCoordinator.DialogueStateReceived += _gameState.ApplyRemoteDialogueState;
+
+      _onAssignedLocalPlayerId = _ => SendSelectedAppearanceToCoordinator();
+      _coopCoordinator.LocalPlayerIdAssigned += _onAssignedLocalPlayerId;
+
       _gameState.Coordinator = _coopCoordinator;
       _coopCoordinator.Start(role == NetPeerRole.Host ? "Host" : "Client", hostPeerId: 1);
+
+      if (role == NetPeerRole.Host)
+      {
+        SendSelectedAppearanceToCoordinator();
+      }
     }
 
     UpdateCamera();
     _currentState = _gameState;
     _menuState.SetStatusMessage(null);
+  }
+
+  private void SendSelectedAppearanceToCoordinator()
+  {
+    if (_coopCoordinator == null)
+    {
+      return;
+    }
+
+    CharacterProfile profile = _selectedCharacter?.Appearance ?? _profileStore.LoadOrCreateDefault("default");
+    profile.Normalize();
+
+    _coopCoordinator.SendLocalProfile(
+      profile.HairStyleId,
+      profile.HairColorRgb.R,
+      profile.HairColorRgb.G,
+      profile.HairColorRgb.B);
   }
 
   private static bool TryResolveHostSteamId(out Steamworks.SteamId hostSteamId)
@@ -279,8 +320,13 @@ public class AshAndSilver : GameEngine
     if (_coopCoordinator != null)
     {
       _coopCoordinator.DialogueStateReceived -= _gameState.ApplyRemoteDialogueState;
+      if (_onAssignedLocalPlayerId != null)
+      {
+        _coopCoordinator.LocalPlayerIdAssigned -= _onAssignedLocalPlayerId;
+      }
     }
 
+    _onAssignedLocalPlayerId = null;
     _gameState.Coordinator = null;
     _coopCoordinator?.Dispose();
     _coopCoordinator = null;

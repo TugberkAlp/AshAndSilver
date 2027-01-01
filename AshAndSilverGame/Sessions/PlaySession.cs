@@ -13,8 +13,8 @@ namespace AshAndSilverGame.Sessions;
 public sealed class PlaySession
 {
   private const int DefaultLocalPlayerId = 1;
-  private const float DefaultPlayerStartX = 32f;
-  private const float DefaultPlayerStartY = 32f;
+  public const float DefaultPlayerStartX = 32f;
+  public const float DefaultPlayerStartY = 32f;
   private const float CenterFactor = 0.5f;
   public const float DefaultMaxInteractDistance = 24f;
   private const float MaxInteractDistance = DefaultMaxInteractDistance;
@@ -127,6 +127,40 @@ public sealed class PlaySession
             save.Appearance.HairColorRgb.B)
         };
         _activeProfile.Normalize();
+      }
+      if (save.Position != null)
+      {
+        FacingDirection savedFacing =
+          Enum.TryParse<FacingDirection>(save.Position.Facing, ignoreCase: true, out FacingDirection parsedFacing)
+            ? parsedFacing
+            : FacingDirection.Down;
+
+        string targetMapKey = !string.IsNullOrWhiteSpace(save.Position.MapKey)
+          ? save.Position.MapKey!
+          : save.Position.MapId;
+
+        WorldInstance? targetWorld = ResolveOrLoadWorldByKey(targetMapKey) ?? GetActiveWorld();
+        Player? localPlayer = FindLocalPlayer();
+
+        if (targetWorld != null && localPlayer != null)
+        {
+          WorldInstance? currentWorld = FindWorldOfEntity(localPlayer);
+          if (currentWorld != null && !ReferenceEquals(currentWorld, targetWorld))
+          {
+            currentWorld.Entities.Remove(localPlayer);
+            targetWorld.Entities.Add(localPlayer);
+          }
+
+          bool hasSavedCoordinates = !(save.Position.X == 0f && save.Position.Y == 0f);
+          localPlayer.X = hasSavedCoordinates ? save.Position.X : DefaultPlayerStartX;
+          localPlayer.Y = hasSavedCoordinates ? save.Position.Y : DefaultPlayerStartY;
+          localPlayer.Direction = savedFacing;
+          if (string.IsNullOrWhiteSpace(save.Position.Facing))
+          {
+            localPlayer.Direction = FacingDirection.Down;
+          }
+          _activeWorldKey = targetWorld.MapKey;
+        }
       }
     }
     int activeId = _focusPlayerId > 0 ? _focusPlayerId : _localPlayerId;
@@ -280,6 +314,11 @@ public sealed class PlaySession
         profile.HairColorRgb.G,
         profile.HairColorRgb.B)
     };
+  }
+
+  public bool RemovePlayerProfile(int playerId)
+  {
+    return _playerProfiles.Remove(playerId);
   }
 
   public bool TryGetLocalPlayerFocusPoint(out float focusX, out float focusY)
@@ -878,5 +917,69 @@ public sealed class PlaySession
   public void SetFocusPlayerId(int playerId)
   {
     _focusPlayerId = playerId;
+  }
+
+  public bool TryGetLocalPlayerSaveSnapshot(out string mapKey, out float x, out float y, out FacingDirection facing)
+  {
+    Player? localPlayer = FindLocalPlayer();
+    WorldInstance? world = localPlayer != null ? FindWorldOfEntity(localPlayer) : GetActiveWorld();
+    if (localPlayer == null || world == null)
+    {
+      mapKey = string.Empty;
+      x = 0f;
+      y = 0f;
+      facing = FacingDirection.Down;
+      return false;
+    }
+
+    mapKey = world.MapKey;
+    x = localPlayer.X;
+    y = localPlayer.Y;
+    facing = localPlayer.Direction;
+    return true;
+  }
+
+  public Models.CharacterSaveData? BuildUpdatedCharacterSave()
+  {
+    if (_activeCharacterSave == null)
+    {
+      return null;
+    }
+
+    Models.WorldPositionSave position = TryGetLocalPlayerSaveSnapshot(
+      out string mapKey,
+      out float x,
+      out float y,
+      out FacingDirection facing)
+      ? new Models.WorldPositionSave
+      {
+        MapId = string.IsNullOrWhiteSpace(mapKey) ? "default" : mapKey,
+        MapKey = string.IsNullOrWhiteSpace(mapKey) ? null : mapKey,
+        X = x,
+        Y = y,
+        Facing = facing.ToString()
+      }
+      : _activeCharacterSave.Position;
+
+    return new Models.CharacterSaveData
+    {
+      SchemaVersion = _activeCharacterSave.SchemaVersion,
+      WorldId = _activeCharacterSave.WorldId,
+      OwnerSteamId = _activeCharacterSave.OwnerSteamId,
+      Name = _activeCharacterSave.Name,
+      Appearance = new Models.CharacterProfile
+      {
+        Id = _activeCharacterSave.Appearance.Id,
+        HairStyleId = _activeCharacterSave.Appearance.HairStyleId,
+        HairColorRgb = new Models.RgbColor(
+          _activeCharacterSave.Appearance.HairColorRgb.R,
+          _activeCharacterSave.Appearance.HairColorRgb.G,
+          _activeCharacterSave.Appearance.HairColorRgb.B)
+      },
+      Position = position,
+      InventorySlots = _activeCharacterSave.InventorySlots,
+      Skills = _activeCharacterSave.Skills,
+      Relationships = _activeCharacterSave.Relationships
+    };
   }
 }

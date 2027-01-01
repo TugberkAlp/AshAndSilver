@@ -1,4 +1,5 @@
 using AshAndSilverGame.Dialogue;
+using AshAndSilverGame.Models;
 using AshAndSilverGame.Sessions;
 using static AshAndSilverGame.Sessions.PlaySession;
 
@@ -18,6 +19,7 @@ public sealed class CoopSessionCoordinator : IDisposable
   private readonly float _snapshotInterval;
   private readonly Dictionary<int, int> _peerToPlayerId = new();
   private readonly Dictionary<int, int> _playerIdToPeerId = new();
+  private readonly Dictionary<int, PlayerProfileMessage> _knownProfiles = new();
 
   private float _snapshotTimer;
   private uint _currentTick;
@@ -29,6 +31,7 @@ public sealed class CoopSessionCoordinator : IDisposable
   public NetPeerRole Role => _transport.Role;
   public bool IsConnected => _transport.IsConnected;
   public event Action<DialogueStateMessage>? DialogueStateReceived;
+  public event Action<int>? LocalPlayerIdAssigned;
 
   public bool IsLocalPlayerMovementLocked =>
     AssignedLocalPlayerId.HasValue && _dialogueManager.IsPlayerMovementLocked(AssignedLocalPlayerId.Value);
@@ -76,6 +79,38 @@ public sealed class CoopSessionCoordinator : IDisposable
       Sequence: ++_inputSequence);
 
     _transport.Send(hostPeerId, NetMessageKind.InputFrame, new InputFrameMessage(frame));
+  }
+
+  public void SendLocalProfile(string hairStyleId, int r, int g, int b, int hostPeerId = 1)
+  {
+    if (!_transport.IsConnected)
+    {
+      return;
+    }
+
+    int playerId = AssignedLocalPlayerId ?? (Role == NetPeerRole.Host ? 1 : 0);
+    if (playerId <= 0)
+    {
+      return;
+    }
+
+    string normalizedStyle = string.IsNullOrWhiteSpace(hairStyleId) ? "short" : hairStyleId.Trim();
+    int clampedR = Math.Clamp(r, 0, 255);
+    int clampedG = Math.Clamp(g, 0, 255);
+    int clampedB = Math.Clamp(b, 0, 255);
+
+    var message = new PlayerProfileMessage(playerId, normalizedStyle, clampedR, clampedG, clampedB);
+    _knownProfiles[playerId] = message;
+
+    if (Role == NetPeerRole.Host)
+    {
+      _playSession.SetPlayerProfile(playerId, ToCharacterProfile(message));
+      _transport.Broadcast(NetMessageKind.PlayerProfile, message);
+    }
+    else
+    {
+      _transport.Send(hostPeerId, NetMessageKind.PlayerProfile, message);
+    }
   }
 
   public void SendInteractRequest(string mapKey, int? targetEntityId = null, int hostPeerId = 1)
@@ -184,6 +219,7 @@ public sealed class CoopSessionCoordinator : IDisposable
             InitialMapKey: "test_house");
 
           _transport.Send(packet.SenderPeerId, NetMessageKind.JoinAccepted, accepted);
+          SendExistingProfilesToPeer(packet.SenderPeerId, excludePlayerId: assignedId);
           BroadcastSnapshot();
           break;
         }
@@ -249,12 +285,18 @@ public sealed class CoopSessionCoordinator : IDisposable
           PlayerLeftMessage? msg = NetPacketCodec.Deserialize<PlayerLeftMessage>(packet.PayloadJson);
           if (msg != null)
           {
-            _playSession.RemovePlayer(msg.PlayerId);
+            int leavingPlayerId = _peerToPlayerId.TryGetValue(packet.SenderPeerId, out int mappedId)
+              ? mappedId
+              : msg.PlayerId;
+
+            _playSession.RemovePlayer(leavingPlayerId);
+            _playSession.RemovePlayerProfile(leavingPlayerId);
+            _knownProfiles.Remove(leavingPlayerId);
             _peerToPlayerId.Remove(packet.SenderPeerId);
-            _playerIdToPeerId.Remove(msg.PlayerId);
+            _playerIdToPeerId.Remove(leavingPlayerId);
 
             IReadOnlyList<DialogueStateMessage> closedStates =
-              _dialogueManager.ReleasePlayerSessions(msg.PlayerId, notice: "Oyuncu ayrıldı");
+              _dialogueManager.ReleasePlayerSessions(leavingPlayerId, notice: "Oyuncu ayrıldı");
 
             foreach (DialogueStateMessage closed in closedStates)
             {
@@ -262,6 +304,34 @@ public sealed class CoopSessionCoordinator : IDisposable
             }
 
             BroadcastSnapshot();
+          }
+          break;
+        }
+
+      case NetMessageKind.PlayerProfile:
+        {
+          PlayerProfileMessage? msg = NetPacketCodec.Deserialize<PlayerProfileMessage>(packet.PayloadJson);
+          if (msg == null || !_peerToPlayerId.TryGetValue(packet.SenderPeerId, out int authoritativePlayerId))
+          {
+            return;
+          }
+
+          var safeMsg = new PlayerProfileMessage(
+            PlayerId: authoritativePlayerId,
+            HairStyleId: string.IsNullOrWhiteSpace(msg.HairStyleId) ? "short" : msg.HairStyleId.Trim(),
+            R: Math.Clamp(msg.R, 0, 255),
+            G: Math.Clamp(msg.G, 0, 255),
+            B: Math.Clamp(msg.B, 0, 255));
+
+          _knownProfiles[authoritativePlayerId] = safeMsg;
+          _playSession.SetPlayerProfile(authoritativePlayerId, ToCharacterProfile(safeMsg));
+
+          foreach ((int peerId, _) in _peerToPlayerId)
+          {
+            if (peerId != packet.SenderPeerId)
+            {
+              _transport.Send(peerId, NetMessageKind.PlayerProfile, safeMsg);
+            }
           }
           break;
         }
@@ -279,7 +349,33 @@ public sealed class CoopSessionCoordinator : IDisposable
           {
             AssignedLocalPlayerId = msg.AssignedPlayerId;
             _playSession.SetFocusPlayerId(msg.AssignedPlayerId);
+            LocalPlayerIdAssigned?.Invoke(msg.AssignedPlayerId);
           }
+          break;
+        }
+
+      case NetMessageKind.PlayerProfile:
+        {
+          PlayerProfileMessage? msg = NetPacketCodec.Deserialize<PlayerProfileMessage>(packet.PayloadJson);
+          if (msg == null || msg.PlayerId <= 0)
+          {
+            return;
+          }
+
+          if (AssignedLocalPlayerId.HasValue && msg.PlayerId == AssignedLocalPlayerId.Value)
+          {
+            return;
+          }
+
+          var safeMsg = new PlayerProfileMessage(
+            PlayerId: msg.PlayerId,
+            HairStyleId: string.IsNullOrWhiteSpace(msg.HairStyleId) ? "short" : msg.HairStyleId.Trim(),
+            R: Math.Clamp(msg.R, 0, 255),
+            G: Math.Clamp(msg.G, 0, 255),
+            B: Math.Clamp(msg.B, 0, 255));
+
+          _knownProfiles[safeMsg.PlayerId] = safeMsg;
+          _playSession.SetPlayerProfile(safeMsg.PlayerId, ToCharacterProfile(safeMsg));
           break;
         }
 
@@ -300,6 +396,31 @@ public sealed class CoopSessionCoordinator : IDisposable
           break;
         }
     }
+  }
+
+  private void SendExistingProfilesToPeer(int targetPeerId, int excludePlayerId)
+  {
+    foreach ((int playerId, PlayerProfileMessage profileMsg) in _knownProfiles)
+    {
+      if (playerId == excludePlayerId)
+      {
+        continue;
+      }
+
+      _transport.Send(targetPeerId, NetMessageKind.PlayerProfile, profileMsg);
+    }
+  }
+
+  private static CharacterProfile ToCharacterProfile(PlayerProfileMessage msg)
+  {
+    var profile = new CharacterProfile
+    {
+      Id = $"player_{msg.PlayerId}",
+      HairStyleId = msg.HairStyleId,
+      HairColorRgb = new RgbColor(msg.R, msg.G, msg.B)
+    };
+    profile.Normalize();
+    return profile;
   }
 
   private void BroadcastSnapshot()
@@ -331,6 +452,7 @@ public sealed class CoopSessionCoordinator : IDisposable
 
     _transport.Dispose();
   }
+
   public bool TryBeginHostLocalDialogue(string npcKey, string mapKey, string displaySpeakerName, out int sessionId)
   {
     sessionId = 0;

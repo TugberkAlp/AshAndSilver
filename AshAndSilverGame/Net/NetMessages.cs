@@ -18,7 +18,8 @@ public enum NetMessageKind
   PlayerLeft = 5,
   InteractRequest = 6,
   DialogueState = 7,
-  DialogueAdvance = 8
+  DialogueAdvance = 8,
+  PlayerProfile = 9
 }
 
 /// <summary>
@@ -29,6 +30,13 @@ public sealed record InteractRequestMessage(
   uint Sequence,
   string MapKey,
   int? TargetEntityId);
+
+public sealed record PlayerProfileMessage(
+int PlayerId,
+string HairStyleId,
+int R,
+int G,
+int B);
 
 /// <summary>
 /// Host tarafından yayınlanan güncel diyalog oturumu durumu.

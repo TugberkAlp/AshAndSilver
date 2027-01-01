@@ -12,6 +12,8 @@ public sealed class WorldSave
 public sealed class WorldPositionSave
 {
   public string MapId { get; set; } = "default";
+  public string? MapKey { get; set; }
   public float X { get; set; }
   public float Y { get; set; }
+  public string? Facing { get; set; }
 }

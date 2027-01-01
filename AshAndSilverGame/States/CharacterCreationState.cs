@@ -2,6 +2,7 @@ using AshAndSilver.World;
 using AshAndSilverGame.Models;
 using AshAndSilverGame.Net;
 using AshAndSilverGame.Rendering;
+using AshAndSilverGame.Sessions;
 using AshAndSilverGame.Storage;
 using AshAndSilverGame.UI;
 using RelixEngine;
@@ -59,10 +60,12 @@ public sealed class CharacterCreationState : IGameState
 
   private CharacterProfile _profile;
   private CharacterSaveData? _existingSave;
+  private bool _isEditingExisting;
   private GameStartMode _pendingMode = GameStartMode.SinglePlayer;
   private string _activeWorldId = "solo_world";
   private ulong _activeSteamId;
   private string _characterName = "Gezgin";
+  private string _confirmButtonLabel = "KAYDET VE BASLA";
   private bool _isTypingName;
   private bool _wasBackspaceDown;
   private bool _wasEnterDown;
@@ -120,30 +123,35 @@ public sealed class CharacterCreationState : IGameState
     GameStartMode mode,
     string worldId,
     ulong activeSteamId,
-    CharacterSaveData? existingSave = null)
+    CharacterSaveData? existingSave = null,
+    bool isEditingExisting = false)
   {
     _pendingMode = mode;
     _activeWorldId = string.IsNullOrWhiteSpace(worldId) ? "solo_world" : worldId.Trim();
     _activeSteamId = activeSteamId;
-    _existingSave = existingSave;
+    _isEditingExisting = isEditingExisting && existingSave is not null;
+    _existingSave = _isEditingExisting ? existingSave : null;
 
-    _profile = existingSave?.Appearance is not null
+    _profile = _existingSave?.Appearance is not null
       ? new CharacterProfile
         {
-          Id = existingSave.Appearance.Id,
-          HairStyleId = existingSave.Appearance.HairStyleId,
+          Id = _existingSave.Appearance.Id,
+          HairStyleId = _existingSave.Appearance.HairStyleId,
           HairColorRgb = new RgbColor(
-            existingSave.Appearance.HairColorRgb.R,
-            existingSave.Appearance.HairColorRgb.G,
-            existingSave.Appearance.HairColorRgb.B)
+            _existingSave.Appearance.HairColorRgb.R,
+            _existingSave.Appearance.HairColorRgb.G,
+            _existingSave.Appearance.HairColorRgb.B)
         }
       : _profileStore.LoadOrCreateDefault("default");
     _profile.Normalize();
 
-    _characterName = existingSave is not null && !string.IsNullOrWhiteSpace(existingSave.Name)
-      ? existingSave.Name
+    _characterName = _existingSave is not null && !string.IsNullOrWhiteSpace(_existingSave.Name)
+      ? _existingSave.Name
       : "Gezgin";
 
+    _confirmButtonLabel = _isEditingExisting ? "DEGISIKLIKLERI KAYDET" : "KAYDET VE BASLA";
+
+    _previewDirectionIndex = 0;
     _isTypingName = false;
     _wasBackspaceDown = false;
     _wasEnterDown = false;
@@ -261,7 +269,8 @@ public sealed class CharacterCreationState : IGameState
     window.QueueRectangle(_panelX, _panelY, _panelWidth, BorderThickness, new EngineColor(140, 154, 180, 255));
     window.QueueRectangle(_panelX, _panelY + _panelHeight - BorderThickness, _panelWidth, BorderThickness, new EngineColor(140, 154, 180, 255));
 
-    window.QueueText("KARAKTER OLUSTUR", _panelX + 28, _panelY + 20, new EngineColor(238, 243, 252, 255), 3);
+    string title = _isEditingExisting ? "KARAKTERI DUZENLE" : "KARAKTER OLUSTUR";
+    window.QueueText(title, _panelX + 28, _panelY + 20, new EngineColor(238, 243, 252, 255), 3);
 
     int nameLabelX = _panelX + 28;
     int nameLabelY = _nameFieldButton.Y + ((_nameFieldButton.Height - (GlyphBaseHeight * 2)) / 2);
@@ -339,7 +348,7 @@ public sealed class CharacterCreationState : IGameState
       window.QueueText(_validationError, _panelX + 28, _panelY + _panelHeight - 102, new EngineColor(255, 140, 120, 255), 2);
     }
 
-    DrawButton(_confirmButton, window);
+    DrawButtonWithLabel(_confirmButton, _confirmButtonLabel, window);
     DrawButton(_backButton, window);
   }
 
@@ -479,9 +488,27 @@ public sealed class CharacterCreationState : IGameState
     _profile.Normalize();
     _profileStore.Save(_profile);
 
+    WorldPositionSave position = _isEditingExisting && _existingSave?.Position is not null
+      ? new WorldPositionSave
+        {
+          MapId = string.IsNullOrWhiteSpace(_existingSave.Position.MapId) ? "default" : _existingSave.Position.MapId,
+          MapKey = _existingSave.Position.MapKey,
+          X = _existingSave.Position.X,
+          Y = _existingSave.Position.Y,
+          Facing = string.IsNullOrWhiteSpace(_existingSave.Position.Facing) ? "Down" : _existingSave.Position.Facing
+        }
+      : new WorldPositionSave
+        {
+          MapId = "default",
+          MapKey = "maps/test_house",
+          X = PlaySession.DefaultPlayerStartX,
+          Y = PlaySession.DefaultPlayerStartY,
+          Facing = "Down"
+        };
+
     var saveData = new CharacterSaveData
     {
-      SchemaVersion = _existingSave?.SchemaVersion ?? 1,
+      SchemaVersion = _isEditingExisting ? (_existingSave?.SchemaVersion ?? 1) : 1,
       WorldId = _activeWorldId,
       OwnerSteamId = _activeSteamId,
       Name = trimmedName,
@@ -494,10 +521,10 @@ public sealed class CharacterCreationState : IGameState
           _profile.HairColorRgb.G,
           _profile.HairColorRgb.B)
       },
-      Position = _existingSave?.Position ?? new WorldPositionSave(),
-      InventorySlots = _existingSave?.InventorySlots ?? [],
-      Skills = _existingSave?.Skills ?? [],
-      Relationships = _existingSave?.Relationships ?? []
+      Position = position,
+      InventorySlots = _isEditingExisting ? (_existingSave?.InventorySlots ?? []) : [],
+      Skills = _isEditingExisting ? (_existingSave?.Skills ?? []) : [],
+      Relationships = _isEditingExisting ? (_existingSave?.Relationships ?? []) : []
     };
 
     _worldCharacterStore.SaveCharacter(saveData);
