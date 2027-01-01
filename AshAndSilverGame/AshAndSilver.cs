@@ -1,5 +1,6 @@
 using AshAndSilver.World;
 using AshAndSilverGame.Dialogue;
+using AshAndSilverGame.Models;
 using AshAndSilverGame.Net;
 using AshAndSilverGame.Rendering;
 using AshAndSilverGame.Sessions;
@@ -34,11 +35,14 @@ public class AshAndSilver : GameEngine
   private readonly MenuState _menuState;
   private readonly CharacterProfileStore _profileStore = new();
   private readonly CharacterAppearanceCatalog _appearanceCatalog = new();
+  private readonly WorldCharacterStore _worldCharacterStore = new();
+  private readonly CharacterSelectState _characterSelectState;
   private readonly CharacterCreationState _characterCreationState;
   private readonly string _settingsPath;
   private readonly GameSettings _settings;
   private CoopSessionCoordinator? _coopCoordinator;
   private GameStartMode _startMode = GameStartMode.SinglePlayer;
+  private CharacterSaveData? _selectedCharacter;
 
   private IGameState _currentState;
 
@@ -56,23 +60,43 @@ public class AshAndSilver : GameEngine
     _playSession = new PlaySession(_dialogueProvider, LocalPlayerId);
     _dialogueSession = new DialogueSession(_dialogueProvider);
     _pauseMenuSession = new PauseMenuSession(_settings, ApplyFullscreenSetting, SaveSettings);
-    _gameState = new GameState
-    (_playSession,
-     _dialogueSession,
-     _pauseMenuSession
-     );
+    _gameState = new GameState(_playSession, _dialogueSession, _pauseMenuSession);
+
     var menuState = new MenuState(OpenCharacterCreation, _window.Input, OpenSettingsFromMenu);
+    _menuState = menuState;
+
+    _characterSelectState = new CharacterSelectState(
+      _worldCharacterStore,
+      _appearanceCatalog,
+      onStartWithCharacter: (character, mode) =>
+      {
+        _selectedCharacter = character;
+        StartGame(mode);
+      },
+      onOpenCreateCharacter: (worldId, worldName, steamId, mode, existing) =>
+      {
+        _characterCreationState!.Begin(mode, worldId, steamId, existing);
+        _currentState = _characterCreationState!;
+      },
+      onBack: () => _currentState = _menuState);
+
     _characterCreationState = new CharacterCreationState(
       _profileStore,
       _appearanceCatalog,
-      onConfirmStart: mode => StartGame(mode),
-      onCancel: () => _currentState = menuState);
-    _menuState = menuState;
+      _worldCharacterStore,
+      onConfirmSave: (savedCharacter, mode) =>
+      {
+        _selectedCharacter = savedCharacter;
+        StartGame(mode);
+      },
+      onCancel: () => _currentState = _characterSelectState);
+
     _currentState = _menuState;
   }
 
   protected override void Initialize()
   {
+    EnsureSteamInitialized();
     _window.BackgroundColor = EngineColor.Black;
     ApplyFullscreenSetting(_settings.Fullscreen);
     _playSession.Initialize(InitialMapPath);
@@ -81,8 +105,28 @@ public class AshAndSilver : GameEngine
     base.Initialize();
   }
 
+  private void EnsureSteamInitialized()
+  {
+    if (Steamworks.SteamClient.IsValid)
+    {
+      return;
+    }
+    try
+    {
+      Steamworks.SteamClient.Init(480, asyncCallbacks: false);
+    }
+    catch (Exception ex)
+    {
+      Console.WriteLine($"Failed to initialize Steamworks: {ex.Message}");
+    }
+  }
+
   protected override void Update(float deltaTime)
   {
+    if(Steamworks.SteamClient.IsValid)
+    {
+      Steamworks.SteamClient.RunCallbacks();
+    }
     base.Update(deltaTime);
 
     bool isEscapeDown = _window.Input?.IsKeyDown(EngineKey.Escape) ?? false;
@@ -139,6 +183,7 @@ public class AshAndSilver : GameEngine
   {
     StartGame(GameStartMode.SinglePlayer);
   }
+
   private void StartGame(GameStartMode mode)
   {
     DisposeCoopSession();
@@ -150,7 +195,6 @@ public class AshAndSilver : GameEngine
     if (mode != GameStartMode.SinglePlayer)
     {
       NetPeerRole role = mode == GameStartMode.HostCoop ? NetPeerRole.Host : NetPeerRole.Client;
-      int peerId = role == NetPeerRole.Host ? 1 : 2;
 
       var scriptSource = new DialogueProviderScriptSource(_dialogueProvider);
       var dialogueManager = new CoopDialogueManager(scriptSource);
@@ -183,14 +227,12 @@ public class AshAndSilver : GameEngine
   {
     hostSteamId = default;
 
-    // 1) Ortam değişkeni: ASH_HOST_STEAM_ID=7656119...
     string? envValue = Environment.GetEnvironmentVariable("ASH_HOST_STEAM_ID");
     if (TryParseSteamId(envValue, out hostSteamId))
     {
       return true;
     }
 
-    // 2) Komut satırı argümanı: --host 7656119...
     string[] args = Environment.GetCommandLineArgs();
     for (int i = 0; i < args.Length - 1; i++)
     {
@@ -201,7 +243,6 @@ public class AshAndSilver : GameEngine
       }
     }
 
-    // 3) .exe yanındaki host_steam_id.txt
     string filePath = Path.Combine(AppContext.BaseDirectory, "host_steam_id.txt");
     if (File.Exists(filePath))
     {
@@ -297,12 +338,12 @@ public class AshAndSilver : GameEngine
     else
     {
       _currentState.Render(
-      _window,
-      _mapRenderer,
-      _playerRenderer,
-      _dialogueBoxRenderer,
-      _camera,
-      RenderScale);
+        _window,
+        _mapRenderer,
+        _playerRenderer,
+        _dialogueBoxRenderer,
+        _camera,
+        RenderScale);
 
       if (_pauseMenuSession.IsOpen)
       {
@@ -310,8 +351,8 @@ public class AshAndSilver : GameEngine
       }
     }
 
-    // debug hud
     if (!ReferenceEquals(_currentState, _menuState) &&
+        !ReferenceEquals(_currentState, _characterSelectState) &&
         !ReferenceEquals(_currentState, _characterCreationState) &&
         _settings.ShowNetHud)
     {
@@ -319,8 +360,8 @@ public class AshAndSilver : GameEngine
       _window.QueueRectangle(8, 8, hudText.Length * 6 * 2 + 12, 24, new EngineColor(12, 16, 24, 210));
       _window.QueueText(hudText, 14, 13, new EngineColor(235, 242, 255, 255), 2);
     }
-
   }
+
   private string BuildNetHudText()
   {
     string modeLabel = _startMode switch
@@ -349,13 +390,29 @@ public class AshAndSilver : GameEngine
     string status = coordinator.IsConnected ? "CONNECTED" : "DISCONNECTED";
     return $"MODE {modeLabel} - {status} - {peerInfo}{extra}";
   }
+
   private void OpenSettingsFromMenu()
   {
     _pauseMenuSession.OpenSettingsDirect(closeMenuOnBack: true);
   }
+
   private void OpenCharacterCreation(GameStartMode mode)
   {
-    _characterCreationState.Begin(mode);
-    _currentState = _characterCreationState;
+    ulong steamId = ResolveActiveSteamId();
+    string worldId = mode == GameStartMode.HostCoop ? "coop_world" : "solo_world";
+    string worldName = mode == GameStartMode.HostCoop ? "Co-op Dunyasi" : "Tekli Dunya";
+
+    _characterSelectState.Begin(worldId, worldName, steamId, mode);
+    _currentState = _characterSelectState;
+  }
+
+  private static ulong ResolveActiveSteamId()
+  {
+    if (Steamworks.SteamClient.IsValid && Steamworks.SteamClient.SteamId.Value != 0)
+    {
+      return Steamworks.SteamClient.SteamId.Value;
+    }
+
+    return 0;
   }
 }

@@ -18,7 +18,7 @@ public class MonoGameWindow : IGameWindow
   private bool _requestedFullscreen;
   private InternalMonoGameHost? _host;
   private readonly RenderQueue _renderQueue = new();
-  private readonly MonoGameInput _input = new();
+  internal readonly MonoGameInput _input = new();
   private readonly ActionInputMapper _actions;
 
   public IGameInput Input => _input;
@@ -133,6 +133,16 @@ public class MonoGameWindow : IGameWindow
       TargetElapsedTime = TimeSpan.FromSeconds(1.0 / targetFps);
       _graphics.SynchronizeWithVerticalRetrace = true;
       IsMouseVisible = true;
+      Window.TextInput += (_, args) =>
+      {
+        char ch = args.Character;
+        if (char.IsControl(ch))
+        {
+          return;
+        }
+
+        _owner._input.EnqueueTextInput(ch);
+      };
 
       Exiting += (_, _) => _owner.Close();
     }

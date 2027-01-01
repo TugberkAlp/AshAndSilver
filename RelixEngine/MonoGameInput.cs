@@ -1,16 +1,30 @@
+using System.Collections.Concurrent;
 using Microsoft.Xna.Framework.Input;
 
 namespace RelixEngine;
 
 public class MonoGameInput : IGameInput
 {
+  private readonly ConcurrentQueue<char> _typedChars = new();
   private KeyboardState _currentKeyboardState;
   private MouseState _currentMouseState;
   private MouseState _previousMouseState;
 
   public int MouseX => _currentMouseState.X;
   public int MouseY => _currentMouseState.Y;
+  public void EnqueueTextInput(char ch)
+  {
+    _typedChars.Enqueue(ch);
+  }
+  public bool TryDequeueTextInput(out char ch)
+  {
+    return _typedChars.TryDequeue(out ch);
+  }
 
+  public void ClearTextInput()
+  {
+    while (_typedChars.TryDequeue(out _)) { }
+  }
   public void Update()
   {
     _currentKeyboardState = Keyboard.GetState();
@@ -29,6 +43,8 @@ public class MonoGameInput : IGameInput
       EngineKey.D => _currentKeyboardState.IsKeyDown(Keys.D),
       EngineKey.Space => _currentKeyboardState.IsKeyDown(Keys.Space),
       EngineKey.Escape => _currentKeyboardState.IsKeyDown(Keys.Escape),
+      EngineKey.Backspace => _currentKeyboardState.IsKeyDown(Keys.Back),
+      EngineKey.Enter => _currentKeyboardState.IsKeyDown(Keys.Enter),
       _ => false
     };
   }

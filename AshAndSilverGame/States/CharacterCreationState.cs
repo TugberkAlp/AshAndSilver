@@ -18,6 +18,8 @@ public sealed class CharacterCreationState : IGameState
   private const int BorderThickness = 2;
   private const int GlyphBaseWidth = 6;
   private const int GlyphBaseHeight = 7;
+  private const int MaxCharacterNameLength = 16;
+  private const int NameLabelOffsetX = 76;
 
   private static readonly (string Label, int R, int G, int B)[] ColorPresets =
   [
@@ -51,14 +53,25 @@ public sealed class CharacterCreationState : IGameState
 
   private readonly CharacterProfileStore _profileStore;
   private readonly CharacterAppearanceCatalog _appearanceCatalog;
-  private readonly Action<GameStartMode> _onConfirmStart;
+  private readonly WorldCharacterStore _worldCharacterStore;
+  private readonly Action<CharacterSaveData, GameStartMode> _onConfirmSave;
   private readonly Action _onCancel;
 
   private CharacterProfile _profile;
+  private CharacterSaveData? _existingSave;
   private GameStartMode _pendingMode = GameStartMode.SinglePlayer;
+  private string _activeWorldId = "solo_world";
+  private ulong _activeSteamId;
+  private string _characterName = "Gezgin";
+  private bool _isTypingName;
+  private bool _wasBackspaceDown;
+  private bool _wasEnterDown;
+  private string? _validationError;
+
   private int _presetIndex;
   private int _previewDirectionIndex;
 
+  private readonly MenuButton _nameFieldButton;
   private readonly MenuButton _hairPrevButton;
   private readonly MenuButton _hairNextButton;
   private readonly MenuButton _presetButton;
@@ -78,15 +91,18 @@ public sealed class CharacterCreationState : IGameState
   public CharacterCreationState(
     CharacterProfileStore profileStore,
     CharacterAppearanceCatalog appearanceCatalog,
-    Action<GameStartMode> onConfirmStart,
+    WorldCharacterStore worldCharacterStore,
+    Action<CharacterSaveData, GameStartMode> onConfirmSave,
     Action onCancel)
   {
     _profileStore = profileStore;
     _appearanceCatalog = appearanceCatalog;
-    _onConfirmStart = onConfirmStart;
+    _worldCharacterStore = worldCharacterStore;
+    _onConfirmSave = onConfirmSave;
     _onCancel = onCancel;
     _profile = _profileStore.LoadOrCreateDefault("default");
 
+    _nameFieldButton = new MenuButton("ISIM", 0, 0, 350 - NameLabelOffsetX, 36, () => _isTypingName = true);
     _hairPrevButton = new MenuButton("ONCEKI", 0, 0, HairNavButtonWidth, ButtonHeight, () => CycleHair(-1));
     _hairNextButton = new MenuButton("SONRAKI", 0, 0, HairNavButtonWidth, ButtonHeight, () => CycleHair(1));
     _presetButton = new MenuButton("HAZIR RENK", 0, 0, ButtonWidth, ButtonHeight, CyclePreset);
@@ -100,11 +116,38 @@ public sealed class CharacterCreationState : IGameState
     _backButton = new MenuButton("GERI", 0, 0, 140, 46, Cancel);
   }
 
-  public void Begin(GameStartMode mode)
+  public void Begin(
+    GameStartMode mode,
+    string worldId,
+    ulong activeSteamId,
+    CharacterSaveData? existingSave = null)
   {
     _pendingMode = mode;
-    _profile = _profileStore.LoadOrCreateDefault("default");
+    _activeWorldId = string.IsNullOrWhiteSpace(worldId) ? "solo_world" : worldId.Trim();
+    _activeSteamId = activeSteamId;
+    _existingSave = existingSave;
+
+    _profile = existingSave?.Appearance is not null
+      ? new CharacterProfile
+        {
+          Id = existingSave.Appearance.Id,
+          HairStyleId = existingSave.Appearance.HairStyleId,
+          HairColorRgb = new RgbColor(
+            existingSave.Appearance.HairColorRgb.R,
+            existingSave.Appearance.HairColorRgb.G,
+            existingSave.Appearance.HairColorRgb.B)
+        }
+      : _profileStore.LoadOrCreateDefault("default");
     _profile.Normalize();
+
+    _characterName = existingSave is not null && !string.IsNullOrWhiteSpace(existingSave.Name)
+      ? existingSave.Name
+      : "Gezgin";
+
+    _isTypingName = false;
+    _wasBackspaceDown = false;
+    _wasEnterDown = false;
+    _validationError = null;
     _rSlider.IsDragging = false;
     _gSlider.IsDragging = false;
     _bSlider.IsDragging = false;
@@ -112,6 +155,22 @@ public sealed class CharacterCreationState : IGameState
 
   public void Update(float deltaTime, IActionInput? actions, IGameInput? input = null)
   {
+    _nameFieldButton.Update(input);
+    if (input?.WasMouseButtonJustPressed(MouseButton.Left) == true)
+    {
+      bool clickedNameBox = _nameFieldButton.IsHovered;
+      _isTypingName = clickedNameBox;
+      if (!_isTypingName && input is MonoGameInput clearMono)
+      {
+        clearMono.ClearTextInput();
+      }
+    }
+
+    if (input != null)
+    {
+      HandleNameInput(input);
+    }
+
     _hairPrevButton.Update(input);
     _hairNextButton.Update(input);
     _presetButton.Update(input);
@@ -124,6 +183,64 @@ public sealed class CharacterCreationState : IGameState
     _confirmButton.Update(input);
     _backButton.Update(input);
   }
+
+  private void HandleNameInput(IGameInput input)
+  {
+    MonoGameInput? monoInput = input as MonoGameInput;
+
+    if (!_isTypingName)
+    {
+      _wasBackspaceDown = input.IsKeyDown(EngineKey.Backspace);
+      _wasEnterDown = input.IsKeyDown(EngineKey.Enter);
+      monoInput?.ClearTextInput();
+      return;
+    }
+
+    bool backspaceDown = input.IsKeyDown(EngineKey.Backspace);
+    if (backspaceDown && !_wasBackspaceDown && _characterName.Length > 0)
+    {
+      _characterName = _characterName[..^1];
+      _validationError = null;
+    }
+    _wasBackspaceDown = backspaceDown;
+
+    bool enterDown = input.IsKeyDown(EngineKey.Enter);
+    if (enterDown && !_wasEnterDown)
+    {
+      _isTypingName = false;
+      _wasEnterDown = enterDown;
+      monoInput?.ClearTextInput();
+      return;
+    }
+    _wasEnterDown = enterDown;
+
+    if (monoInput == null)
+    {
+      return;
+    }
+
+    while (monoInput.TryDequeueTextInput(out char ch))
+    {
+      if (char.IsControl(ch))
+      {
+        continue;
+      }
+
+      if (!IsAllowedNameChar(ch))
+      {
+        continue;
+      }
+
+      if (_characterName.Length < MaxCharacterNameLength)
+      {
+        _characterName += ch;
+        _validationError = null;
+      }
+    }
+  }
+
+  private static bool IsAllowedNameChar(char ch) =>
+    char.IsLetterOrDigit(ch) || ch is ' ' or '-' or '_';
 
   public void Render(
     IGameWindow window,
@@ -144,10 +261,17 @@ public sealed class CharacterCreationState : IGameState
     window.QueueRectangle(_panelX, _panelY, _panelWidth, BorderThickness, new EngineColor(140, 154, 180, 255));
     window.QueueRectangle(_panelX, _panelY + _panelHeight - BorderThickness, _panelWidth, BorderThickness, new EngineColor(140, 154, 180, 255));
 
-    window.QueueText("KARAKTER OLUSTUR", _panelX + 28, _panelY + 22, new EngineColor(238, 243, 252, 255), 3);
+    window.QueueText("KARAKTER OLUSTUR", _panelX + 28, _panelY + 20, new EngineColor(238, 243, 252, 255), 3);
+
+    int nameLabelX = _panelX + 28;
+    int nameLabelY = _nameFieldButton.Y + ((_nameFieldButton.Height - (GlyphBaseHeight * 2)) / 2);
+    window.QueueText("ISIM:", nameLabelX, nameLabelY, new EngineColor(215, 224, 240, 255), 2);
+
+    string nameValue = _isTypingName ? $"{_characterName}|" : _characterName;
+    DrawButtonWithLabel(_nameFieldButton, nameValue, window, alignLeft: true, isActive: _isTypingName);
 
     int leftX = _panelX + 28;
-    int topY = _panelY + 86;
+    int topY = _panelY + 106;
 
     window.QueueText($"SAC STILI: {_profile.HairStyleId.ToUpperInvariant()}", leftX, topY, new EngineColor(215, 224, 240, 255), 2);
     DrawButton(_hairPrevButton, window);
@@ -160,15 +284,14 @@ public sealed class CharacterCreationState : IGameState
 
     window.QueueText(
       $"SAC RENGI  R:{_profile.HairColorRgb.R,3}  G:{_profile.HairColorRgb.G,3}  B:{_profile.HairColorRgb.B,3}",
-      leftX, topY + 188, new EngineColor(238, 243, 252, 255), 2);
+      leftX, topY + 184, new EngineColor(238, 243, 252, 255), 2);
 
     DrawSlider(_rSlider, window);
     DrawSlider(_gSlider, window);
     DrawSlider(_bSlider, window);
 
-    // Canli onizleme kutusu (16x32 sheet -> 4x buyutme = 64x128)
     int previewBoxX = _panelX + 490;
-    int previewBoxY = _panelY + 96;
+    int previewBoxY = _panelY + 102;
     int previewBoxW = 220;
     int previewBoxH = 256;
 
@@ -189,7 +312,6 @@ public sealed class CharacterCreationState : IGameState
     string bodyPath = "Assets/Sprites/Player/player_walk.png";
     string hairMaskPath = _appearanceCatalog.ResolveHairMaskPath(_profile.HairStyleId);
 
-    // Ayak alti golgesi (64x128 onizleme sprite'inin altina hizali)
     int shadowW = 34;
     int shadowH = 8;
     int shadowX = spriteDstX + ((64 - shadowW) / 2);
@@ -198,19 +320,11 @@ public sealed class CharacterCreationState : IGameState
     window.QueueRectangle(shadowX, shadowY + 1, shadowW, shadowH - 2, new EngineColor(8, 11, 16, 110));
     window.QueueRectangle(shadowX + 4, shadowY, shadowW - 8, shadowH, new EngineColor(8, 11, 16, 165));
 
-    window.QueueSprite(
-      bodyPath,
-      0, srcY, 16, 32,
-      spriteDstX, spriteDstY, 64, 128,
-      EngineColor.White);
+    window.QueueSprite(bodyPath, 0, srcY, 16, 32, spriteDstX, spriteDstY, 64, 128, EngineColor.White);
 
     if (File.Exists(hairMaskPath))
     {
-      window.QueueSprite(
-        hairMaskPath,
-        0, srcY, 16, 32,
-        spriteDstX, spriteDstY, 64, 128,
-        hairTint);
+      window.QueueSprite(hairMaskPath, 0, srcY, 16, 32, spriteDstX, spriteDstY, 64, 128, hairTint);
     }
     else
     {
@@ -219,6 +333,11 @@ public sealed class CharacterCreationState : IGameState
 
     string dirLabel = $"YON: {PreviewDirections[_previewDirectionIndex].Label}";
     window.QueueText(dirLabel, previewBoxX + 24, previewBoxY + 216, new EngineColor(215, 224, 240, 255), 2);
+
+    if (!string.IsNullOrWhiteSpace(_validationError))
+    {
+      window.QueueText(_validationError, _panelX + 28, _panelY + _panelHeight - 102, new EngineColor(255, 140, 120, 255), 2);
+    }
 
     DrawButton(_confirmButton, window);
     DrawButton(_backButton, window);
@@ -268,7 +387,6 @@ public sealed class CharacterCreationState : IGameState
     int fillWidth = (int)MathF.Round(slider.Width * ratio);
 
     window.QueueText(slider.Label, slider.X - 24, slider.Y + 2, new EngineColor(225, 232, 245, 255), 2);
-
     window.QueueRectangle(slider.X, slider.Y, slider.Width, slider.Height, new EngineColor(16, 20, 28, 255));
     if (fillWidth > 0)
     {
@@ -283,14 +401,16 @@ public sealed class CharacterCreationState : IGameState
     int thumbW = 10;
     int thumbX = Math.Clamp(slider.X + fillWidth - (thumbW / 2), slider.X, slider.X + slider.Width - thumbW);
     window.QueueRectangle(thumbX, slider.Y - 3, thumbW, slider.Height + 6, new EngineColor(245, 248, 255, 255));
-
     window.QueueText($"{value,3}", slider.X + slider.Width + 12, slider.Y + 2, new EngineColor(238, 243, 252, 255), 2);
   }
 
   private void LayoutControls()
   {
     int leftX = _panelX + 28;
-    int topY = _panelY + 86;
+    _nameFieldButton.X = leftX + NameLabelOffsetX;
+    _nameFieldButton.Y = _panelY + 58;
+
+    int topY = _panelY + 106;
 
     _hairPrevButton.X = leftX;
     _hairPrevButton.Y = topY + 28;
@@ -298,12 +418,12 @@ public sealed class CharacterCreationState : IGameState
     _hairNextButton.Y = topY + 28;
 
     _presetButton.X = leftX;
-    _presetButton.Y = topY + 82;
+    _presetButton.Y = topY + 80;
 
     _directionButton.X = leftX;
-    _directionButton.Y = topY + 132;
+    _directionButton.Y = topY + 128;
 
-    int sliderY = topY + 216;
+    int sliderY = topY + 212;
     _rSlider.X = leftX + 26;
     _rSlider.Y = sliderY;
 
@@ -343,9 +463,45 @@ public sealed class CharacterCreationState : IGameState
 
   private void ConfirmAndStart()
   {
+    string trimmedName = _characterName.Trim();
+    if (string.IsNullOrWhiteSpace(trimmedName))
+    {
+      _validationError = "KARAKTER ISMI BOS OLAMAZ.";
+      return;
+    }
+
+    if (_activeSteamId == 0)
+    {
+      _validationError = "STEAM ID BULUNAMADI.";
+      return;
+    }
+
     _profile.Normalize();
     _profileStore.Save(_profile);
-    _onConfirmStart(_pendingMode);
+
+    var saveData = new CharacterSaveData
+    {
+      SchemaVersion = _existingSave?.SchemaVersion ?? 1,
+      WorldId = _activeWorldId,
+      OwnerSteamId = _activeSteamId,
+      Name = trimmedName,
+      Appearance = new CharacterProfile
+      {
+        Id = _profile.Id,
+        HairStyleId = _profile.HairStyleId,
+        HairColorRgb = new RgbColor(
+          _profile.HairColorRgb.R,
+          _profile.HairColorRgb.G,
+          _profile.HairColorRgb.B)
+      },
+      Position = _existingSave?.Position ?? new WorldPositionSave(),
+      InventorySlots = _existingSave?.InventorySlots ?? [],
+      Skills = _existingSave?.Skills ?? [],
+      Relationships = _existingSave?.Relationships ?? []
+    };
+
+    _worldCharacterStore.SaveCharacter(saveData);
+    _onConfirmSave(saveData, _pendingMode);
   }
 
   private void Cancel()
@@ -358,10 +514,16 @@ public sealed class CharacterCreationState : IGameState
     DrawButtonWithLabel(button, button.Label, window);
   }
 
-  private static void DrawButtonWithLabel(MenuButton button, string label, IGameWindow window)
+  private static void DrawButtonWithLabel(
+    MenuButton button,
+    string label,
+    IGameWindow window,
+    bool alignLeft = false,
+    bool isActive = false)
   {
-    EngineColor fill = button.IsHovered ? new EngineColor(48, 58, 80, 255) : new EngineColor(30, 36, 50, 255);
-    EngineColor border = button.IsHovered ? new EngineColor(225, 234, 250, 255) : new EngineColor(126, 138, 160, 255);
+    bool highlighted = button.IsHovered || isActive;
+    EngineColor fill = highlighted ? new EngineColor(48, 58, 80, 255) : new EngineColor(30, 36, 50, 255);
+    EngineColor border = highlighted ? new EngineColor(225, 234, 250, 255) : new EngineColor(126, 138, 160, 255);
 
     window.QueueRectangle(button.X, button.Y, button.Width, button.Height, border);
     window.QueueRectangle(
@@ -372,7 +534,9 @@ public sealed class CharacterCreationState : IGameState
       fill);
 
     int textWidth = label.Length * GlyphBaseWidth * 2;
-    int textX = button.X + ((button.Width - textWidth) / 2);
+    int textX = alignLeft
+      ? button.X + 12
+      : button.X + ((button.Width - textWidth) / 2);
     int textY = button.Y + ((button.Height - (GlyphBaseHeight * 2)) / 2);
     window.QueueText(label, textX, textY, new EngineColor(240, 245, 255, 255), 2);
   }
