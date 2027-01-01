@@ -124,7 +124,9 @@ public sealed class PlayerRenderer
         (byte)profile.HairColorRgb.B,
         255);
 
-      window.QueueSprite(
+      if (!string.IsNullOrWhiteSpace(hairMaskPath))
+      {
+        window.QueueSprite(
         hairMaskPath,
         srcX,
         srcY,
@@ -135,6 +137,7 @@ public sealed class PlayerRenderer
         dstWidth,
         dstHeight,
         hairTint);
+      }
     }
   }
 

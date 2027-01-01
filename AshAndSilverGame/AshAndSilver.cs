@@ -191,6 +191,7 @@ public class AshAndSilver : GameEngine
     _startMode = mode;
     _gameState.SkipLocalWorldSimulation = mode == GameStartMode.ClientCoop;
     _playSession.Initialize(InitialMapPath);
+    _playSession.ApplyCharacterSave(_selectedCharacter);
 
     if (mode != GameStartMode.SinglePlayer)
     {

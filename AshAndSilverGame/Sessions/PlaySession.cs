@@ -60,7 +60,10 @@ public sealed class PlaySession
   private readonly int _localPlayerId;
   private readonly Storage.CharacterProfileStore _profileStore = new();
   private readonly CharacterAppearanceCatalog _appearanceCatalog = new();
+  private readonly Dictionary<int, Models.CharacterProfile> _playerProfiles = new();
   private Models.CharacterProfile _activeProfile;
+  private string _activePlayerName = "Gezgin";
+  private Models.CharacterSaveData? _activeCharacterSave;
 
   private string? _activeWorldKey;
 
@@ -83,13 +86,11 @@ public sealed class PlaySession
   {
     _dialogueProvider = dialogueProvider;
     _localPlayerId = localPlayerId;
-   _activeProfile = _profileStore.LoadOrCreateDefault("default");
+    _activeProfile = _profileStore.LoadOrCreateDefault("default");
   }
 
   public void Initialize(string initialMapPath)
   {
-    _activeProfile = _profileStore.LoadOrCreateDefault("default");
-
     _worlds.Clear();
     _portalStates.Clear();
     _nextNpcEntityId = 100;
@@ -99,6 +100,38 @@ public sealed class PlaySession
 
     Player localPlayer = new Player(_localPlayerId, DefaultPlayerStartX, DefaultPlayerStartY);
     startWorld.Entities.Add(localPlayer);
+  }
+
+  public void ApplyCharacterSave(Models.CharacterSaveData? save)
+  {
+    _activeCharacterSave = save;
+    if (save == null)
+    {
+      _activePlayerName = "Gezgin";
+      _activeProfile = _profileStore.LoadOrCreateDefault("default");
+      _activeProfile.Normalize();
+    }
+    else
+    {
+      _activePlayerName = string.IsNullOrWhiteSpace(save.Name) ? "Gezgin" : save.Name.Trim();
+
+      if (save.Appearance != null)
+      {
+        _activeProfile = new Models.CharacterProfile
+        {
+          Id = save.Appearance.Id,
+          HairStyleId = save.Appearance.HairStyleId,
+          HairColorRgb = new Models.RgbColor(
+            save.Appearance.HairColorRgb.R,
+            save.Appearance.HairColorRgb.G,
+            save.Appearance.HairColorRgb.B)
+        };
+        _activeProfile.Normalize();
+      }
+    }
+    int activeId = _focusPlayerId > 0 ? _focusPlayerId : _localPlayerId;
+    _playerProfiles[_localPlayerId] = _activeProfile;
+    _playerProfiles[activeId] = _activeProfile;
   }
 
   public void Update(float deltaTime, IActionInput? actions)
@@ -195,6 +228,23 @@ public sealed class PlaySession
         continue;
       }
 
+      Models.CharacterProfile? entityProfile = null;
+      CharacterAppearanceCatalog? entityCatalog = null;
+
+      if (entity is Player playerEntity)
+      {
+        if (playerEntity.Id == _localPlayerId || playerEntity.Id == _focusPlayerId)
+        {
+          entityProfile = _activeProfile;
+          entityCatalog = _appearanceCatalog;
+        }
+        else if (_playerProfiles.TryGetValue(playerEntity.Id, out Models.CharacterProfile? remoteProfile))
+        {
+          entityProfile = remoteProfile;
+          entityCatalog = _appearanceCatalog;
+        }
+      }
+
       float sortY = entity.GetCollisionBox().Bottom;
       drawItems.Add(new DepthRenderItem(
         SortY: sortY,
@@ -207,8 +257,8 @@ public sealed class PlaySession
           collisionHeight: entity.ColliderHeight,
           cameraX: camera.X,
           cameraY: camera.Y,
-          profile: entity is Player ? _activeProfile : null,
-          appearanceCatalog: entity is Player ? _appearanceCatalog: null)));
+          profile: entityProfile,
+          appearanceCatalog: entityCatalog)));
     }
 
     foreach (DepthRenderItem item in drawItems
@@ -217,6 +267,19 @@ public sealed class PlaySession
     {
       item.Draw();
     }
+  }
+  public void SetPlayerProfile(int playerId, Models.CharacterProfile profile)
+  {
+    profile.Normalize();
+    _playerProfiles[playerId] = new Models.CharacterProfile
+    {
+      Id = profile.Id,
+      HairStyleId = profile.HairStyleId,
+      HairColorRgb = new Models.RgbColor(
+        profile.HairColorRgb.R,
+        profile.HairColorRgb.G,
+        profile.HairColorRgb.B)
+    };
   }
 
   public bool TryGetLocalPlayerFocusPoint(out float focusX, out float focusY)
